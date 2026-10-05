@@ -213,7 +213,16 @@ export class BasicAuthRoutes {
     this.router.get(
       {
         path: ANONYMOUS_AUTH_LOGIN,
-        validate: false,
+        validate: {
+          query: schema.object({
+            nextUrl: schema.maybe(
+              schema.string({
+                validate: (nexturl) =>
+                  validateNextUrl(nexturl, this.coreSetup.http.basePath.serverBasePath),
+              })
+            ),
+          }),
+        },
         options: {
           authRequired: false,
         },
