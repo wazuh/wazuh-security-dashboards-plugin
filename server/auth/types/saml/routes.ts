@@ -31,6 +31,7 @@ import {
   ExtraAuthStorageOptions,
   setExtraAuthStorage,
 } from '../../../session/cookie_splitter';
+import { recordLogout } from '../../session_end_record';
 
 // Wazuh: logged with every single sign-on failure, so administrators know what to check.
 const SIGN_IN_FAILURE_HINT =
@@ -438,11 +439,17 @@ export class SamlAuthRoutes {
       async (context, request, response) => {
         try {
           const authInfo = await this.securityClient.authinfo(request);
+          // Wazuh: read the session before clearing it, to record the logout.
+          const session = await this.sessionStorageFactory
+            .asScoped(request)
+            .get()
+            .catch(() => null);
           await clearSplitCookies(
             request,
             this.getExtraAuthStorageOptions(context.security_plugin.logger)
           );
           this.sessionStorageFactory.asScoped(request).clear();
+          recordLogout(context.security_plugin.logger, request, session);
           // TODO: need a default logout page
           const redirectUrl =
             authInfo.sso_logout_url || this.coreSetup.http.basePath.serverBasePath || '/';

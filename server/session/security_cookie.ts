@@ -13,7 +13,7 @@
  *   permissions and limitations under the License.
  */
 
-import { Logger, SessionStorageCookieOptions } from '../../../../src/core/server';
+import { SessionStorageCookieOptions } from '../../../../src/core/server';
 import { SecurityPluginConfigType } from '..';
 
 export interface SecuritySessionCookie {
@@ -59,37 +59,8 @@ export function isCookieSecure(config: SecurityPluginConfigType): boolean {
   return config.cookie.secure ?? derivedCookieSecure;
 }
 
-// Wazuh: sessions whose expiry was already recorded, so that the parallel
-// requests of a browser that carry the same expired cookie write one record.
-// ponytail: per-process memory, reset at 1000 entries; a duplicate record after
-// a reset or across dashboard instances is acceptable.
-const recordedExpiries = new Set<string>();
-
-// Wazuh: record the end of a session by inactivity with its user (ENS AUD.1M).
-// The server keeps no session state, so the expiry is only seen on the next
-// request of the browser that holds the cookie.
-function recordSessionExpiry(logger: Logger | undefined, session: SecuritySessionCookie) {
-  if (!logger || !session.username || session.isAnonymousAuth) {
-    return;
-  }
-  const key = `${session.username}:${session.expiryTime}`;
-  if (recordedExpiries.has(key)) {
-    return;
-  }
-  if (recordedExpiries.size >= 1000) {
-    recordedExpiries.clear();
-  }
-  recordedExpiries.add(key);
-  const expiredAt = new Date(session.expiryTime!).toISOString();
-  logger.info(`Session expired by inactivity at ${expiredAt} for user [${session.username}]`, {
-    event: { action: 'session-expired', outcome: 'success', end: expiredAt },
-    user: { name: session.username },
-  });
-}
-
 export function getSecurityCookieOptions(
-  config: SecurityPluginConfigType,
-  logger?: Logger
+  config: SecurityPluginConfigType
 ): SessionStorageCookieOptions<SecuritySessionCookie> {
   return {
     name: config.cookie.name,
@@ -112,11 +83,7 @@ export function getSecurityCookieOptions(
         return { isValid: true, path: '/' };
       }
 
-      if (sessionStorage.expiryTime === undefined) {
-        return { isValid: false, path: '/' };
-      }
-      if (sessionStorage.expiryTime < Date.now()) {
-        recordSessionExpiry(logger, sessionStorage);
+      if (sessionStorage.expiryTime === undefined || sessionStorage.expiryTime < Date.now()) {
         return { isValid: false, path: '/' };
       }
       return { isValid: true, path: '/' };

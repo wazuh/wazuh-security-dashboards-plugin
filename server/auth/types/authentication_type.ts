@@ -34,6 +34,7 @@ import { UnauthenticatedError } from '../../errors';
 import { GLOBAL_TENANT_SYMBOL } from '../../../common';
 // Wazuh: the single sign-on error page is served without a session.
 import { CUSTOM_ERROR_PAGE_URI, ERROR_SSO_SIGN_IN_PATH } from '../../../common';
+import { recordSessionExpiry } from '../session_end_record';
 
 export interface IAuthenticationType {
   type: string;
@@ -147,6 +148,11 @@ export abstract class AuthenticationType implements IAuthenticationType {
 
       // If the cookie is not valid, clear the cookie and send the request to the authentication workflow
       if (!cookie || !(await this.isValidCookie(cookie, request))) {
+        // Wazuh: the session storage rejects an expired cookie, so record the
+        // end of that session by inactivity before clearing it (ENS AUD.1M).
+        if (!cookie) {
+          recordSessionExpiry(this.logger, request, this.config.cookie.name);
+        }
         // Clear the cookie
         this.sessionStorageFactory.asScoped(request).clear();
 
