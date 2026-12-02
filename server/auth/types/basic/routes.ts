@@ -202,7 +202,17 @@ export class BasicAuthRoutes {
         },
       },
       async (context, request, response) => {
-        this.sessionStorageFactory.asScoped(request).clear();
+        const sessionStorage = this.sessionStorageFactory.asScoped(request);
+        // Wazuh: record the logout with the user name of the session (ENS AUD.1M).
+        // get() returns null for a missing, expired or unreadable cookie.
+        const username = (await sessionStorage.get().catch(() => null))?.username;
+        sessionStorage.clear();
+        if (username) {
+          context.security_plugin.logger.info(`Logout succeeded for user [${username}]`, {
+            event: { action: 'logout', outcome: 'success' },
+            user: { name: username },
+          });
+        }
         return response.ok({
           body: {},
         });

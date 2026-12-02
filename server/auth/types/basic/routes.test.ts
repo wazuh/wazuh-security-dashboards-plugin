@@ -118,3 +118,53 @@ describe('Basic auth login page', () => {
     }
   );
 });
+
+describe('Basic auth logout', () => {
+  let handler: Function;
+  const register = (route: { path: string }, routeHandler: Function) => {
+    if (route.path === '/auth/logout') {
+      handler = routeHandler;
+    }
+  };
+  const session = { get: jest.fn(), clear: jest.fn() };
+  const logger = { info: jest.fn() };
+  const context = { security_plugin: { logger } };
+  const response = { ok: jest.fn((value) => value) };
+
+  new BasicAuthRoutes(
+    { get: jest.fn(register), post: jest.fn(register) } as any,
+    { cookie: { secure: true } } as any,
+    { asScoped: () => session } as any,
+    {} as any,
+    { http: { basePath: { serverBasePath: '' }, resources: { register } } } as any
+  ).setupRoutes();
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('records the logout with the user name and clears the session', async () => {
+    session.get.mockResolvedValue({
+      username: 'admin',
+      credentials: { authHeaderValue: 'Basic YWRtaW46YWRtaW4=' },
+    });
+
+    expect(await handler(context, {}, response)).toEqual({ body: {} });
+    expect(session.clear).toHaveBeenCalled();
+    expect(logger.info).toHaveBeenCalledTimes(1);
+    expect(logger.info).toHaveBeenCalledWith('Logout succeeded for user [admin]', {
+      event: { action: 'logout', outcome: 'success' },
+      user: { name: 'admin' },
+    });
+    expect(JSON.stringify(logger.info.mock.calls)).not.toContain('YWRtaW46YWRtaW4=');
+  });
+
+  it.each([
+    ['no session', () => session.get.mockResolvedValue(null)],
+    ['an unreadable cookie', () => session.get.mockRejectedValue(new Error('bad cookie'))],
+  ])('clears the session without a record for %s', async (_, setup) => {
+    setup();
+
+    expect(await handler(context, {}, response)).toEqual({ body: {} });
+    expect(session.clear).toHaveBeenCalled();
+    expect(logger.info).not.toHaveBeenCalled();
+  });
+});
