@@ -32,6 +32,7 @@ import { resolveTenant } from '../../../multitenancy/tenant_resolver';
 import { encodeUriQuery } from '../../../../../../src/plugins/opensearch_dashboards_utils/common/url/encode_uri_query';
 import { AuthType } from '../../../../common';
 import { validateNextUrl } from '../../../utils/next_url';
+import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
 
 export class BasicAuthRoutes {
   constructor(
@@ -161,7 +162,7 @@ export class BasicAuthRoutes {
           },
           authType: AuthType.BASIC,
           isAnonymousAuth: false,
-          expiryTime: Date.now() + this.config.session.ttl,
+          expiryTime: Date.now() + getSessionTtl(this.config),
         };
 
         if (user.multitenancy_enabled) {
@@ -251,7 +252,7 @@ export class BasicAuthRoutes {
             username: user.username,
             authType: AuthType.BASIC,
             isAnonymousAuth: true,
-            expiryTime: Date.now() + this.config.session.ttl,
+            expiryTime: Date.now() + getSessionTtl(this.config),
           };
 
           if (user.multitenancy_enabled) {

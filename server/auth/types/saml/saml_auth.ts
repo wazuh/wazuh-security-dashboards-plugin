@@ -43,6 +43,7 @@ import {
   ExtraAuthStorageOptions,
 } from '../../../session/cookie_splitter';
 import { getRedirectUrl } from '../../../../../../src/core/server/http';
+import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
 
 export class SamlAuthentication extends AuthenticationType {
   public static readonly AUTH_HEADER_NAME = 'authorization';
@@ -159,7 +160,7 @@ export class SamlAuthentication extends AuthenticationType {
         authHeaderValueExtra: true,
       },
       authType: AuthType.SAML,
-      expiryTime: Date.now() + this.config.session.ttl,
+      expiryTime: Date.now() + getSessionTtl(this.config),
     };
   }
 
