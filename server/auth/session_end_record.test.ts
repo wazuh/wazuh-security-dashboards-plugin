@@ -101,7 +101,7 @@ describe('logout routes', () => {
     badRequest: jest.fn(),
   };
   const config = {
-    cookie: { secure: true },
+    cookie: { secure: true, name: 'security_authentication' },
     openid: {
       logout_url: 'https://idp/logout',
       base_redirect_url: 'https://dashboard',
@@ -176,6 +176,26 @@ describe('logout routes', () => {
       expect.objectContaining({ user: { name: 'admin' }, source: { address: '10.0.0.9' } })
     );
   });
+
+  it.each(['basic /auth/logout', 'jwt /api/v1/auth/logout'])(
+    '%s records the expiry of a session that expired before the logout',
+    async (route) => {
+      sessionStorage.get.mockResolvedValue(null);
+      const expiryTime = Date.now() - (route.startsWith('basic') ? 1000 : 2000);
+      const request = requestFrom('10.0.0.9', {
+        security_authentication: { username: 'admin', authType: 'basicauth', expiryTime },
+      });
+
+      await handlers[route](context, request, response);
+
+      expect(sessionStorage.clear).toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledTimes(1);
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.stringMatching(/^Session expired at .* for user \[admin\] from \[10\.0\.0\.9\]$/),
+        expect.objectContaining({ event: expect.objectContaining({ action: 'session-expired' }) })
+      );
+    }
+  );
 
   it.each(['basic /auth/logout', 'jwt /api/v1/auth/logout', 'proxy /auth/proxy/logout'])(
     '%s clears the session without a record when there is no valid session',

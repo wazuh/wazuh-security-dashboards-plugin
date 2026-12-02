@@ -32,7 +32,7 @@ import { resolveTenant } from '../../../multitenancy/tenant_resolver';
 import { encodeUriQuery } from '../../../../../../src/plugins/opensearch_dashboards_utils/common/url/encode_uri_query';
 import { AuthType } from '../../../../common';
 import { validateNextUrl } from '../../../utils/next_url';
-import { recordLogout } from '../../session_end_record';
+import { recordLogout, recordSessionExpiry } from '../../session_end_record';
 
 export class BasicAuthRoutes {
   constructor(
@@ -209,6 +209,11 @@ export class BasicAuthRoutes {
         const session = await sessionStorage.get().catch(() => null);
         sessionStorage.clear();
         recordLogout(context.security_plugin.logger, request, session);
+        // Wazuh: this route skips the authentication handler, so record here
+        // a session that expired before the logout.
+        if (!session) {
+          recordSessionExpiry(context.security_plugin.logger, request, this.config.cookie.name);
+        }
         return response.ok({
           body: {},
         });

@@ -19,7 +19,7 @@ import { API_AUTH_LOGOUT, API_PREFIX } from '../../../../common';
 import { clearSplitCookies, ExtraAuthStorageOptions } from '../../../session/cookie_splitter';
 import { JWT_DEFAULT_EXTRA_STORAGE_OPTIONS } from './jwt_auth';
 import { SecurityPluginConfigType } from '../../../index';
-import { recordLogout } from '../../session_end_record';
+import { recordLogout, recordSessionExpiry } from '../../session_end_record';
 
 export class JwtAuthRoutes {
   constructor(
@@ -58,6 +58,11 @@ export class JwtAuthRoutes {
         await clearSplitCookies(request, this.getExtraAuthStorageOptions());
         sessionStorage.clear();
         recordLogout(context.security_plugin.logger, request, session);
+        // Wazuh: this route skips the authentication handler, so record here
+        // a session that expired before the logout.
+        if (!session) {
+          recordSessionExpiry(context.security_plugin.logger, request, this.config.cookie.name);
+        }
         return response.ok();
       }
     );
