@@ -51,6 +51,7 @@ import {
   getExtraAuthStorageValue,
   setExtraAuthStorage,
 } from '../../../session/cookie_splitter';
+import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
 
 export class OpenIdAuthRoutes {
   private static readonly NONCE_LENGTH: number = 22;
@@ -200,7 +201,7 @@ export class OpenIdAuthRoutes {
               expiryTime: getExpirationDate(tokenResponse),
             },
             authType: AuthType.OPEN_ID,
-            expiryTime: Date.now() + this.config.session.ttl,
+            expiryTime: Date.now() + getSessionTtl(this.config),
           };
           if (this.config.openid?.refresh_tokens && tokenResponse.refreshToken) {
             Object.assign(sessionStorage.credentials, {

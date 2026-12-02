@@ -17,6 +17,7 @@ import { SecurityPluginConfigType } from '../..';
 import { AuthenticationType } from './authentication_type';
 import { httpServerMock } from '../../../../../src/core/server/mocks';
 import { OpenSearchDashboardsRequest } from '../../../../../src/core/server';
+import { setCustomSessionTtl } from '../../session/session_ttl'; // Wazuh
 
 class DummyAuthType extends AuthenticationType {
   authNotRequired(request: OpenSearchDashboardsRequest): boolean {
@@ -232,6 +233,22 @@ describe('test session keepalive', () => {
     await dummyAuthType.authHandler(request, jest.fn(), toolkit);
     expect(set).toHaveBeenCalledTimes(1);
     expect(set.mock.calls[0][0].expiryTime).toBeGreaterThanOrEqual(before + ttl);
+  });
+
+  // Wazuh
+  it('renews the session expiry with the timeout set from the web interface', async () => {
+    const customTtl = 30 * 60 * 1000;
+    setCustomSessionTtl(customTtl);
+    try {
+      const request = httpServerMock.createOpenSearchDashboardsRequest({ path: '/api/v1' });
+      const before = Date.now();
+      await dummyAuthType.authHandler(request, jest.fn(), toolkit);
+      expect(set).toHaveBeenCalledTimes(1);
+      expect(set.mock.calls[0][0].expiryTime).toBeGreaterThanOrEqual(before + customTtl);
+      expect(set.mock.calls[0][0].expiryTime).toBeLessThanOrEqual(Date.now() + customTtl);
+    } finally {
+      setCustomSessionTtl(undefined);
+    }
   });
 
   it('does not renew the session expiry on a system request', async () => {

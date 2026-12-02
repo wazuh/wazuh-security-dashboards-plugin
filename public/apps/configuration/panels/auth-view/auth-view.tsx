@@ -28,6 +28,8 @@ import { SecurityPluginTopNavMenu } from '../../top-nav-menu';
 import { AccessErrorComponent } from '../../access-error-component';
 import { PageHeader } from '../../header/header-components';
 import { ResourceType } from '../../../../../common';
+import { SessionSettingsPanel } from './session-settings-panel'; // Wazuh
+import { LocalCluster } from '../../../../utils/datasource-utils'; // Wazuh
 
 export function AuthView(props: AppDependencies) {
   const [authentication, setAuthentication] = React.useState([]);
@@ -142,6 +144,13 @@ export function AuthView(props: AppDependencies) {
           <EuiSpacer size="m" />
           {/* @ts-ignore */}
           <AuthorizationPanel authz={authorization} loading={loading} config={props.config} />
+          {/* Wazuh: the session timeout belongs to this dashboard, so only with the local cluster. */}
+          {(!dataSource || dataSource.id === LocalCluster.id) && (
+            <>
+              <EuiSpacer size="m" />
+              <SessionSettingsPanel coreStart={props.coreStart} />
+            </>
+          )}
         </>
       )}
     </>

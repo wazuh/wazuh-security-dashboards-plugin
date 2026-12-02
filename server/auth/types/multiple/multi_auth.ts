@@ -36,6 +36,7 @@ import {
   SamlAuthentication,
   JwtAuthentication,
 } from '../../types';
+import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
 
 export class MultipleAuthentication extends AuthenticationType {
   private authTypes: string | string[];
@@ -181,7 +182,7 @@ export class MultipleAuthentication extends AuthenticationType {
       return this.authHandlers.get(reqAuthType)!.getKeepAliveExpiry(cookie, request);
     } else {
       // default to TTL setting
-      return Date.now() + this.config.session.ttl;
+      return Date.now() + getSessionTtl(this.config);
     }
   }
 

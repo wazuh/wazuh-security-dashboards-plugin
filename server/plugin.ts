@@ -52,6 +52,8 @@ import { addTenantParameterToResolvedShortLink } from './multitenancy/tenant_res
 import { ReadonlyService } from './readonly/readonly_service';
 import { DataSourcePluginSetup } from '../../../src/plugins/data_source/server/types';
 import { defineResourceAccessManagementRoutes } from './routes/resource_access_management_routes';
+import { defineSessionSettingsRoutes } from './routes/session_settings'; // Wazuh
+import { SessionTtlRefresher } from './session/session_ttl'; // Wazuh
 
 export interface SecurityPluginRequestContext {
   logger: Logger;
@@ -87,6 +89,9 @@ export class SecurityPlugin implements Plugin<SecurityPluginSetup, SecurityPlugi
   private securityClient: SecurityClient;
 
   private savedObjectClientWrapper: SecuritySavedObjectsClientWrapper;
+
+  // Wazuh: keeps the session inactivity timeout set from the web interface up to date.
+  private sessionTtlRefresher?: SessionTtlRefresher;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.logger = initializerContext.logger.get();
@@ -157,6 +162,10 @@ export class SecurityPlugin implements Plugin<SecurityPluginSetup, SecurityPlugi
     defineRoutes(router, dataSourceEnabled);
     defineAuthTypeRoutes(router, config);
     defineResourceAccessManagementRoutes(router, dataSourceEnabled);
+    // Wazuh: session inactivity timeout set from the web interface. Registered whether
+    // multitenancy is enabled or not.
+    defineSessionSettingsRoutes(router, config, esClient, core.http.auth, this.logger);
+    this.sessionTtlRefresher = new SessionTtlRefresher(esClient, this.logger);
 
     // set up multi-tenant routes
     if (config.multitenancy?.enabled) {
@@ -197,6 +206,8 @@ export class SecurityPlugin implements Plugin<SecurityPluginSetup, SecurityPlugi
     this.savedObjectClientWrapper.httpStart = core.http;
     this.savedObjectClientWrapper.config = config;
 
+    this.sessionTtlRefresher?.start(); // Wazuh
+
     if (config.multitenancy?.enabled) {
       const globalConfig$: Observable<SharedGlobalConfig> = this.initializerContext.config.legacy
         .globalConfig$;
@@ -226,5 +237,7 @@ export class SecurityPlugin implements Plugin<SecurityPluginSetup, SecurityPlugi
     };
   }
 
-  public stop() {}
+  public stop() {
+    this.sessionTtlRefresher?.stop(); // Wazuh
+  }
 }
