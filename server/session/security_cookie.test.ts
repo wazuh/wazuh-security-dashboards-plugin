@@ -20,6 +20,7 @@ import {
   isCookieSecure,
   setDerivedCookieSecure,
   clearOldVersionCookieValue,
+  getSecurityCookieOptions,
 } from './security_cookie';
 import { SecurityPluginConfigType } from '..';
 
@@ -63,5 +64,51 @@ describe('clearOldVersionCookieValue', () => {
 
   it('omits Secure when the listener is plain HTTP', () => {
     expect(clearOldVersionCookieValue(configWith(undefined))).not.toContain('Secure');
+  });
+});
+
+describe('session expiry record', () => {
+  const logger = { info: jest.fn() };
+  const validate = getSecurityCookieOptions(
+    { cookie: { name: 'security_authentication', password: 'x'.repeat(32) } } as any,
+    logger as any
+  ).validate;
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('records an expired session once with the user name and the expiry time', () => {
+    const expiryTime = Date.UTC(2026, 11, 2, 19, 0, 0);
+    const session = {
+      username: 'admin',
+      credentials: { authHeaderValue: 'Basic YWRtaW46YWRtaW4=' },
+      expiryTime,
+    };
+
+    expect(validate(session)).toEqual({ isValid: false, path: '/' });
+    expect(validate({ ...session })).toEqual({ isValid: false, path: '/' });
+
+    expect(logger.info).toHaveBeenCalledTimes(1);
+    expect(logger.info).toHaveBeenCalledWith(
+      'Session expired by inactivity at 2026-12-02T19:00:00.000Z for user [admin]',
+      {
+        event: { action: 'session-expired', outcome: 'success', end: '2026-12-02T19:00:00.000Z' },
+        user: { name: 'admin' },
+      }
+    );
+    expect(JSON.stringify(logger.info.mock.calls)).not.toContain('YWRtaW46YWRtaW4=');
+  });
+
+  it.each([
+    ['a valid session', { username: 'admin', expiryTime: Date.now() + 60000 }, true],
+    ['a session without expiry', { username: 'admin' }, false],
+    ['an expired session without user', { expiryTime: 1 }, false],
+    [
+      'an expired anonymous session',
+      { username: 'opendistro_security_anonymous', isAnonymousAuth: true, expiryTime: 1 },
+      false,
+    ],
+  ])('writes no record for %s', (_, session, isValid) => {
+    expect(validate(session)).toEqual({ isValid, path: '/' });
+    expect(logger.info).not.toHaveBeenCalled();
   });
 });
