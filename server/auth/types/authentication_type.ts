@@ -35,6 +35,7 @@ import { GLOBAL_TENANT_SYMBOL } from '../../../common';
 // Wazuh: the single sign-on error page is served without a session.
 import { CUSTOM_ERROR_PAGE_URI, ERROR_SSO_SIGN_IN_PATH } from '../../../common';
 import { recordSessionExpiry } from '../session_end_record';
+import { getSessionTtl } from '../../session/session_ttl'; // Wazuh
 
 export interface IAuthenticationType {
   type: string;
@@ -297,7 +298,7 @@ export abstract class AuthenticationType implements IAuthenticationType {
     cookie: SecuritySessionCookie,
     request: OpenSearchDashboardsRequest
   ): number {
-    return Date.now() + this.config.session.ttl;
+    return Date.now() + getSessionTtl(this.config);
   }
 
   isPageRequest(request: OpenSearchDashboardsRequest) {

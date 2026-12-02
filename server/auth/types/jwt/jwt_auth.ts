@@ -38,6 +38,7 @@ import {
   setExtraAuthStorage,
 } from '../../../session/cookie_splitter';
 import { getExpirationDate } from './jwt_helper';
+import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
 
 export const JWT_DEFAULT_EXTRA_STORAGE_OPTIONS: ExtraAuthStorageOptions = {
   cookiePrefix: 'security_authentication_jwt',
@@ -166,7 +167,7 @@ export class JwtAuthentication extends AuthenticationType {
       authType: this.type,
       expiryTime: getExpirationDate(
         this.getBearerToken(request),
-        Date.now() + this.config.session.ttl
+        Date.now() + getSessionTtl(this.config)
       ),
     };
   }
@@ -185,7 +186,7 @@ export class JwtAuthentication extends AuthenticationType {
   getKeepAliveExpiry(cookie: SecuritySessionCookie, request: OpenSearchDashboardsRequest): number {
     return getExpirationDate(
       this.buildAuthHeaderFromCookie(cookie, request)[this.authHeaderName],
-      Date.now() + this.config.session.ttl
+      Date.now() + getSessionTtl(this.config)
     );
   }
 

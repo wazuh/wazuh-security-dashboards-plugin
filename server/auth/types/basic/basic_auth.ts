@@ -36,6 +36,7 @@ import {
   AuthType,
   OPENDISTRO_SECURITY_ANONYMOUS,
 } from '../../../../common';
+import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
 
 export class BasicAuthentication extends AuthenticationType {
   public readonly type: string = AuthType.BASIC;
@@ -83,7 +84,7 @@ export class BasicAuthentication extends AuthenticationType {
       return {
         username: authInfo.user_name,
         authType: this.type,
-        expiryTime: Date.now() + this.config.session.ttl,
+        expiryTime: Date.now() + getSessionTtl(this.config),
         isAnonymousAuth: true,
       };
     }
@@ -93,7 +94,7 @@ export class BasicAuthentication extends AuthenticationType {
         authHeaderValue: request.headers[AUTH_HEADER_NAME],
       },
       authType: this.type,
-      expiryTime: Date.now() + this.config.session.ttl,
+      expiryTime: Date.now() + getSessionTtl(this.config),
     };
   }
 

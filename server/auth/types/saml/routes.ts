@@ -32,6 +32,7 @@ import {
   setExtraAuthStorage,
 } from '../../../session/cookie_splitter';
 import { recordLogout } from '../../session_end_record';
+import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
 
 // Wazuh: logged with every single sign-on failure, so administrators know what to check.
 const SIGN_IN_FAILURE_HINT =
@@ -185,7 +186,7 @@ export class SamlAuthRoutes {
             credentials.authorization
           );
 
-          let expiryTime = Date.now() + this.config.session.ttl;
+          let expiryTime = Date.now() + getSessionTtl(this.config);
           const [headerEncoded, payloadEncoded, signature] = credentials.authorization.split('.');
           if (!payloadEncoded) {
             context.security_plugin.logger.error('JWT token payload not found');
@@ -269,7 +270,7 @@ export class SamlAuthRoutes {
             credentials.authorization
           );
 
-          let expiryTime = Date.now() + this.config.session.ttl;
+          let expiryTime = Date.now() + getSessionTtl(this.config);
           const [headerEncoded, payloadEncoded, signature] = credentials.authorization.split('.');
           if (!payloadEncoded) {
             context.security_plugin.logger.error('JWT token payload not found');

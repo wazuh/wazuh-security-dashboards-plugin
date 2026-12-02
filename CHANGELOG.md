@@ -12,6 +12,7 @@
 | Issue                                                                        | Comment                                                                             |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | [wazuh-dashboard#1779](https://github.com/wazuh/wazuh-dashboard/issues/1779) | Changed the Node.js version used for development and CI from `22.22.0` to `22.23.4` |
+| [wazuh-dashboard#1816](https://github.com/wazuh/wazuh-dashboard/issues/1816) | Aligned dependency versions with the `4.x` line                                     |
 
 ### Fixed
 

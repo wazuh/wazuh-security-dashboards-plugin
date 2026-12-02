@@ -47,6 +47,7 @@ import {
   setExtraAuthStorage,
 } from '../../../session/cookie_splitter';
 import { getRedirectUrl } from '../../../../../../src/core/server/http';
+import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
 
 export interface OpenIdAuthConfig {
   authorizationEndpoint?: string;
@@ -255,7 +256,7 @@ export class OpenIdAuthentication extends AuthenticationType {
         authHeaderValueExtra: true,
       },
       authType: this.type,
-      expiryTime: Date.now() + this.config.session.ttl,
+      expiryTime: Date.now() + getSessionTtl(this.config),
     };
   }
 
@@ -263,7 +264,7 @@ export class OpenIdAuthentication extends AuthenticationType {
     cookie: SecuritySessionCookie,
     request: OpenSearchDashboardsRequest<unknown, unknown, unknown, any>
   ): number {
-    return Date.now() + this.config.session.ttl;
+    return Date.now() + getSessionTtl(this.config);
   }
 
   // TODO: Add token expiration check here
