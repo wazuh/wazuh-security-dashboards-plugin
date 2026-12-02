@@ -51,6 +51,7 @@ import {
   getExtraAuthStorageValue,
   setExtraAuthStorage,
 } from '../../../session/cookie_splitter';
+import { recordLogout } from '../../session_end_record';
 import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
 
 export class OpenIdAuthRoutes {
@@ -261,6 +262,8 @@ export class OpenIdAuthRoutes {
 
         clearSplitCookies(request, extraAuthStorageOptions);
         this.sessionStorageFactory.asScoped(request).clear();
+        // Wazuh: record the logout with the user of the session (ENS AUD.1M).
+        recordLogout(context.security_plugin.logger, request, cookie);
 
         // authHeaderValue is the bearer header, e.g. "Bearer <auth_token>"
         const token = tokenFromExtraStorage.length
