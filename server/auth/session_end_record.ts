@@ -57,9 +57,12 @@ export function recordLogout(
 const recordedExpiries = new Set<string>();
 
 /**
- * Records a session that ended by inactivity. The server keeps no session
- * state, so the expiry is only seen when the next request of the browser
- * carries the expired cookie. The session storage rejects that cookie, but
+ * Records a session that expired. The cause depends on the auth type: the
+ * inactivity timeout with keepalive on, the absolute `session.ttl` with
+ * keepalive off, or the token expiry for SAML and JWT, so the record says
+ * "expired" and carries the auth type. The server keeps no session state, so
+ * the expiry is only seen when the next request of the browser carries the
+ * expired cookie. The session storage rejects that cookie, but
  * hapi still exposes its decrypted value in the request state.
  */
 export function recordSessionExpiry(
@@ -87,12 +90,10 @@ export function recordSessionExpiry(
   recordedExpiries.add(key);
   const address = sourceAddress(request);
   const expiredAt = new Date(session.expiryTime).toISOString();
-  logger.info(
-    `Session expired by inactivity at ${expiredAt} for user [${session.username}] from [${address}]`,
-    {
-      event: { action: 'session-expired', outcome: 'success', end: expiredAt },
-      user: { name: session.username },
-      source: { address },
-    }
-  );
+  logger.info(`Session expired at ${expiredAt} for user [${session.username}] from [${address}]`, {
+    event: { action: 'session-expired', outcome: 'success', end: expiredAt },
+    user: { name: session.username },
+    source: { address },
+    session: { auth_type: session.authType },
+  });
 }

@@ -149,7 +149,7 @@ export abstract class AuthenticationType implements IAuthenticationType {
       // If the cookie is not valid, clear the cookie and send the request to the authentication workflow
       if (!cookie || !(await this.isValidCookie(cookie, request))) {
         // Wazuh: the session storage rejects an expired cookie, so record the
-        // end of that session by inactivity before clearing it (ENS AUD.1M).
+        // end of that session before clearing it (ENS AUD.1M).
         if (!cookie) {
           recordSessionExpiry(this.logger, request, this.config.cookie.name);
         }

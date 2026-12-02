@@ -69,7 +69,7 @@ describe('Basic auth tests', () => {
 
   // Wazuh: the session storage rejects an expired cookie, so the handler
   // records the end of the session from the decrypted request state.
-  test('records a session expired by inactivity before sending it to the login', async () => {
+  test('records an expired session before sending it to the login', async () => {
     const info = jest.fn();
     const clear = jest.fn();
     const basicAuthentication = new BasicAuthentication(
@@ -103,7 +103,7 @@ describe('Basic auth tests', () => {
     expect(result).toBe('unauthorized');
     expect(clear).toHaveBeenCalled();
     expect(info).toHaveBeenCalledWith(
-      'Session expired by inactivity at 2026-12-02T19:00:00.000Z for user [admin] from [10.0.0.5]',
+      'Session expired at 2026-12-02T19:00:00.000Z for user [admin] from [10.0.0.5]',
       expect.objectContaining({ event: expect.objectContaining({ action: 'session-expired' }) })
     );
   });

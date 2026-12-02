@@ -54,7 +54,7 @@ describe('recordSessionExpiry', () => {
 
   it('records an expired session once with the user, the address and the expiry time', () => {
     const request = requestFrom('10.0.0.8', {
-      security_authentication: { ...session, expiryTime },
+      security_authentication: { ...session, authType: 'saml', expiryTime },
     });
 
     recordSessionExpiry(logger as any, request as any, 'security_authentication');
@@ -62,11 +62,12 @@ describe('recordSessionExpiry', () => {
 
     expect(logger.info).toHaveBeenCalledTimes(1);
     expect(logger.info).toHaveBeenCalledWith(
-      'Session expired by inactivity at 2026-12-02T19:00:00.000Z for user [admin] from [10.0.0.8]',
+      'Session expired at 2026-12-02T19:00:00.000Z for user [admin] from [10.0.0.8]',
       {
         event: { action: 'session-expired', outcome: 'success', end: '2026-12-02T19:00:00.000Z' },
         user: { name: 'admin' },
         source: { address: '10.0.0.8' },
+        session: { auth_type: 'saml' },
       }
     );
     expect(JSON.stringify(logger.info.mock.calls)).not.toContain(AUTH_HEADER);
