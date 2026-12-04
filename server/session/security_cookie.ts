@@ -15,6 +15,7 @@
 
 import { SessionStorageCookieOptions } from '../../../../src/core/server';
 import { SecurityPluginConfigType } from '..';
+import { AuthType } from '../../common';
 
 export interface SecuritySessionCookie {
   // security_authentication
@@ -59,6 +60,21 @@ export function isCookieSecure(config: SecurityPluginConfigType): boolean {
   return config.cookie.secure ?? derivedCookieSecure;
 }
 
+// Wazuh: single source of truth for the cookie SameSite attribute. An explicit
+// `opensearch_security.cookie.isSameSite` wins, with `false` meaning no
+// attribute. Otherwise `Lax`, except with SAML: its callback is a cross-site
+// POST from the identity provider, which does not carry a `Lax` cookie.
+export function getCookieSameSite(
+  config: SecurityPluginConfigType
+): 'Strict' | 'Lax' | 'None' | undefined {
+  const { isSameSite } = config.cookie;
+  if (isSameSite !== undefined) {
+    return isSameSite || undefined;
+  }
+  const authTypes = ([] as string[]).concat(config.auth?.type || []);
+  return authTypes.some((type) => type.toLowerCase() === AuthType.SAML) ? undefined : 'Lax';
+}
+
 export function getSecurityCookieOptions(
   config: SecurityPluginConfigType
 ): SessionStorageCookieOptions<SecuritySessionCookie> {
@@ -89,7 +105,7 @@ export function getSecurityCookieOptions(
       return { isValid: true, path: '/' };
     },
     isSecure: isCookieSecure(config), // Wazuh
-    sameSite: config.cookie.isSameSite || undefined,
+    sameSite: getCookieSameSite(config), // Wazuh
   };
 }
 

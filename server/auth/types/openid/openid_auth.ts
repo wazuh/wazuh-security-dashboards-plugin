@@ -35,6 +35,7 @@ import {
   clearOldVersionCookieValue,
   SecuritySessionCookie,
   isCookieSecure, // Wazuh
+  getCookieSameSite, // Wazuh
 } from '../../../session/security_cookie';
 import { OpenIdAuthRoutes } from './routes';
 import { AuthenticationType } from '../authentication_type';
@@ -210,7 +211,7 @@ export class OpenIdAuthentication extends AuthenticationType {
     const extraCookiePrefix = this.config.openid!.extra_storage.cookie_prefix;
     const extraCookieSettings: ServerStateCookieOptions = {
       isSecure: isCookieSecure(this.config), // Wazuh
-      isSameSite: this.config.cookie.isSameSite,
+      isSameSite: getCookieSameSite(this.config), // Wazuh
       password: this.config.cookie.password,
       domain: this.config.cookie.domain,
       path: this.coreSetup.http.basePath.serverBasePath || '/',
