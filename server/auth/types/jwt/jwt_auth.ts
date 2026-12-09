@@ -29,6 +29,7 @@ import { SecurityPluginConfigType } from '../../..';
 import {
   SecuritySessionCookie,
   isCookieSecure, // Wazuh
+  getCookieSameSite, // Wazuh
 } from '../../../session/security_cookie';
 import { AuthenticationType } from '../authentication_type';
 import { JwtAuthRoutes } from './routes';
@@ -74,7 +75,7 @@ export class JwtAuthentication extends AuthenticationType {
     const { cookiePrefix, additionalCookies } = this.getExtraAuthStorageOptions();
     const extraCookieSettings: ServerStateCookieOptions = {
       isSecure: isCookieSecure(this.config), // Wazuh
-      isSameSite: this.config.cookie.isSameSite,
+      isSameSite: getCookieSameSite(this.config), // Wazuh
       password: this.config.cookie.password,
       domain: this.config.cookie.domain,
       path: this.coreSetup.http.basePath.serverBasePath || '/',
