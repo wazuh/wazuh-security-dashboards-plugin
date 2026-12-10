@@ -165,7 +165,6 @@ export class SecurityPlugin implements Plugin<SecurityPluginSetup, SecurityPlugi
     // Wazuh: session inactivity timeout set from the web interface. Registered whether
     // multitenancy is enabled or not.
     defineSessionSettingsRoutes(router, config, esClient, core.http.auth, this.logger);
-    this.sessionTtlRefresher = new SessionTtlRefresher(esClient, this.logger);
 
     // set up multi-tenant routes
     if (config.multitenancy?.enabled) {
@@ -206,7 +205,12 @@ export class SecurityPlugin implements Plugin<SecurityPluginSetup, SecurityPlugi
     this.savedObjectClientWrapper.httpStart = core.http;
     this.savedObjectClientWrapper.config = config;
 
-    this.sessionTtlRefresher?.start(); // Wazuh
+    // Wazuh: refreshes the session inactivity timeout with the new client, see SessionTtlRefresher.
+    this.sessionTtlRefresher = new SessionTtlRefresher(
+      core.opensearch.client.asInternalUser,
+      this.logger
+    );
+    this.sessionTtlRefresher.start();
 
     if (config.multitenancy?.enabled) {
       const globalConfig$: Observable<SharedGlobalConfig> = this.initializerContext.config.legacy
