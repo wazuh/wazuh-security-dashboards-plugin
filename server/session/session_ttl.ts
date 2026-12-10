@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ILegacyClusterClient, Logger } from 'opensearch-dashboards/server';
+import { Logger, OpenSearchClient } from 'opensearch-dashboards/server';
 import { SecurityPluginConfigType } from '..';
 import { isValidSessionTtl } from '../../common/session_settings';
 
@@ -29,11 +29,14 @@ export function setCustomSessionTtl(value: unknown): void {
   customSessionTtl = isValidSessionTtl(value) ? value : undefined;
 }
 
+// The poll uses the new client on purpose. When a response of the legacy client ends before its
+// request is fully sent, the socket is never returned to the pool and nothing listens for its
+// errors: two minutes later its timeout ends the dashboard process with "Socket timeout".
 export class SessionTtlRefresher {
   private timer?: NodeJS.Timeout;
 
   constructor(
-    private readonly esClient: ILegacyClusterClient,
+    private readonly client: OpenSearchClient,
     private readonly logger: Logger,
     private readonly intervalMs: number = SESSION_TTL_REFRESH_INTERVAL_MS
   ) {}
@@ -41,10 +44,11 @@ export class SessionTtlRefresher {
   public async refresh(): Promise<void> {
     let value: unknown;
     try {
-      const dashboardsInfo = await this.esClient.callAsInternalUser(
-        'opensearch_security.dashboardsinfo'
-      );
-      value = dashboardsInfo?.session_ttl;
+      const { body } = await this.client.transport.request({
+        method: 'GET',
+        path: '/_plugins/_security/dashboardsinfo',
+      });
+      value = (body as { session_ttl?: unknown } | undefined)?.session_ttl;
     } catch (error: any) {
       // Keep the last known value: an indexer that does not answer must not change the timeout.
       this.logger.debug(`Could not read the session inactivity timeout: ${error.message}`);

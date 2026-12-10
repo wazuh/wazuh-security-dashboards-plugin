@@ -42,8 +42,9 @@ describe('session inactivity timeout', () => {
 
 describe('SessionTtlRefresher', () => {
   const logger = { debug: jest.fn(), info: jest.fn(), warn: jest.fn() };
-  const callAsInternalUser = jest.fn();
-  const refresher = new SessionTtlRefresher({ callAsInternalUser } as any, logger as any, 1000);
+  const request = jest.fn();
+  const refresher = new SessionTtlRefresher({ transport: { request } } as any, logger as any, 1000);
+  const answer = (body: unknown) => request.mockResolvedValue({ body });
 
   beforeEach(() => jest.clearAllMocks());
   afterEach(() => {
@@ -51,19 +52,22 @@ describe('SessionTtlRefresher', () => {
     setCustomSessionTtl(undefined);
   });
 
-  it('reads the timeout from dashboardsinfo as the dashboard server user', async () => {
-    callAsInternalUser.mockResolvedValue({ session_ttl: 1800000 });
+  it('reads the timeout from dashboardsinfo with the new client', async () => {
+    answer({ session_ttl: 1800000 });
 
     await refresher.refresh();
 
-    expect(callAsInternalUser).toHaveBeenCalledWith('opensearch_security.dashboardsinfo');
+    expect(request).toHaveBeenCalledWith({
+      method: 'GET',
+      path: '/_plugins/_security/dashboardsinfo',
+    });
     expect(getSessionTtl(config)).toBe(1800000);
     expect(logger.info).toHaveBeenCalledTimes(1);
   });
 
   it('goes back to opensearch_security.session.ttl when the timeout is removed', async () => {
     setCustomSessionTtl(1800000);
-    callAsInternalUser.mockResolvedValue({ multitenancy_enabled: false });
+    answer({ multitenancy_enabled: false });
 
     await refresher.refresh();
 
@@ -72,7 +76,7 @@ describe('SessionTtlRefresher', () => {
   });
 
   it('warns about a value out of range and ignores it', async () => {
-    callAsInternalUser.mockResolvedValue({ session_ttl: 1000 });
+    answer({ session_ttl: 1000 });
 
     await refresher.refresh();
 
@@ -82,7 +86,7 @@ describe('SessionTtlRefresher', () => {
 
   it('keeps the last value when the indexer does not answer', async () => {
     setCustomSessionTtl(1800000);
-    callAsInternalUser.mockRejectedValue(new Error('No Living connections'));
+    request.mockRejectedValue(new Error('No Living connections'));
 
     await refresher.refresh();
 
@@ -93,16 +97,16 @@ describe('SessionTtlRefresher', () => {
   it('refreshes on start and then on every interval until stopped', async () => {
     jest.useFakeTimers();
     try {
-      callAsInternalUser.mockResolvedValue({ session_ttl: 1800000 });
+      answer({ session_ttl: 1800000 });
 
       refresher.start();
-      expect(callAsInternalUser).toHaveBeenCalledTimes(1);
+      expect(request).toHaveBeenCalledTimes(1);
       jest.advanceTimersByTime(2000);
-      expect(callAsInternalUser).toHaveBeenCalledTimes(3);
+      expect(request).toHaveBeenCalledTimes(3);
 
       refresher.stop();
       jest.advanceTimersByTime(2000);
-      expect(callAsInternalUser).toHaveBeenCalledTimes(3);
+      expect(request).toHaveBeenCalledTimes(3);
     } finally {
       jest.useRealTimers();
     }
