@@ -31,6 +31,9 @@ import {
 import { resolveTenant } from '../../../multitenancy/tenant_resolver';
 import { encodeUriQuery } from '../../../../../../src/plugins/opensearch_dashboards_utils/common/url/encode_uri_query';
 import { AuthType } from '../../../../common';
+// Wazuh: upstream #2531 imports validateNextUrl after the SecurityClient import. This
+// fork already had it here, so the cherry-pick keeps only this one. On a sync, drop
+// one of the two imports if both come back.
 import { validateNextUrl } from '../../../utils/next_url';
 
 export class BasicAuthRoutes {
