@@ -39,11 +39,6 @@ const SIGN_IN_FAILURE_HINT =
   'Check the SAML settings of the indexer security configuration ' +
   '(idp.metadata_url, idp.entity_id, sp.entity_id, kibana_url) and the indexer log.';
 
-// Wazuh: logged with every single sign-on failure, so administrators know what to check.
-const SIGN_IN_FAILURE_HINT =
-  'Check the SAML settings of the indexer security configuration ' +
-  '(idp.metadata_url, idp.entity_id, sp.entity_id, kibana_url) and the indexer log.';
-
 export class SamlAuthRoutes {
   constructor(
     private readonly router: IRouter,
