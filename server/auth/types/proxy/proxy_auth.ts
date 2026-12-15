@@ -30,6 +30,7 @@ import { SecurityPluginConfigType } from '../../..';
 import { SecuritySessionCookie } from '../../../session/security_cookie';
 import { ProxyAuthRoutes } from './routes';
 import { AuthenticationType } from '../authentication_type';
+import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
 
 export class ProxyAuthentication extends AuthenticationType {
   private static readonly XFF: string = 'x-forwarded-for';
@@ -92,7 +93,7 @@ export class ProxyAuthentication extends AuthenticationType {
       credentials: {},
       authType: this.authType,
       isAnonymousAuth: false,
-      expiryTime: Date.now() + this.config.session.ttl,
+      expiryTime: Date.now() + getSessionTtl(this.config),
     };
 
     if (this.userHeaderName && request.headers[this.userHeaderName]) {
