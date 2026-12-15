@@ -20,6 +20,7 @@ import { SecurityPluginConfigType } from '../../..';
 import { SecurityClient } from '../../../backend/opensearch_security_client';
 import { CoreSetup } from '../../../../../../src/core/server';
 import { validateNextUrl } from '../../../utils/next_url';
+import { recordLogout } from '../../session_end_record';
 
 export class ProxyAuthRoutes {
   constructor(
@@ -81,7 +82,11 @@ export class ProxyAuthRoutes {
         validate: false,
       },
       async (context, request, response) => {
-        this.sessionStorageFactory.asScoped(request).clear();
+        const sessionStorage = this.sessionStorageFactory.asScoped(request);
+        // Wazuh: read the session before clearing it, to record the logout.
+        const session = await sessionStorage.get().catch(() => null);
+        sessionStorage.clear();
+        recordLogout(context.security_plugin.logger, request, session);
         return response.ok();
       }
     );

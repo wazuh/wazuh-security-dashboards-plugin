@@ -13,7 +13,8 @@
  *   permissions and limitations under the License.
  */
 
-// Wazuh: covers the empty default of auth.unauthenticated_routes.
+// Wazuh: covers the empty default of auth.unauthenticated_routes and the unset
+// default of cookie.isSameSite.
 import { configSchema } from '.';
 
 describe('security plugin config', () => {
@@ -26,5 +27,13 @@ describe('security plugin config', () => {
       auth: { unauthenticated_routes: ['/api/reporting/stats'] },
     });
     expect(config.auth.unauthenticated_routes).toEqual(['/api/reporting/stats']);
+  });
+
+  it('leaves cookie.isSameSite unset by default, so it can be derived', () => {
+    expect(configSchema.validate({}).cookie.isSameSite).toBeUndefined();
+  });
+
+  it('keeps an explicit false for cookie.isSameSite', () => {
+    expect(configSchema.validate({ cookie: { isSameSite: false } }).cookie.isSameSite).toBe(false);
   });
 });
