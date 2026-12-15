@@ -69,14 +69,16 @@ export const configSchema = schema.object({
     password: schema.string({ defaultValue: 'security_cookie_default_password', minLength: 32 }),
     ttl: schema.number({ defaultValue: 15 * 60 * 1000 }),
     domain: schema.nullable(schema.string()),
-    isSameSite: schema.oneOf(
-      [
+    // Wazuh: upstream defaults this to `false`, which ships the session cookie
+    // without SameSite. Leaving it unset lets `getCookieSameSite()` derive the
+    // value from `auth.type`. An explicit value, `false` included, still wins.
+    isSameSite: schema.maybe(
+      schema.oneOf([
         schema.literal('Strict'),
         schema.literal('Lax'),
         schema.literal('None'),
         schema.literal(false),
-      ],
-      { defaultValue: false }
+      ])
     ),
   }),
   session: schema.object({

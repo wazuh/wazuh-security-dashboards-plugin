@@ -32,6 +32,8 @@ import { resolveTenant } from '../../../multitenancy/tenant_resolver';
 import { encodeUriQuery } from '../../../../../../src/plugins/opensearch_dashboards_utils/common/url/encode_uri_query';
 import { AuthType } from '../../../../common';
 import { validateNextUrl } from '../../../utils/next_url';
+import { recordLogout, recordSessionExpiry } from '../../session_end_record';
+import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
 
 export class BasicAuthRoutes {
   constructor(
@@ -161,7 +163,7 @@ export class BasicAuthRoutes {
           },
           authType: AuthType.BASIC,
           isAnonymousAuth: false,
-          expiryTime: Date.now() + this.config.session.ttl,
+          expiryTime: Date.now() + getSessionTtl(this.config),
         };
 
         if (user.multitenancy_enabled) {
@@ -202,7 +204,17 @@ export class BasicAuthRoutes {
         },
       },
       async (context, request, response) => {
-        this.sessionStorageFactory.asScoped(request).clear();
+        const sessionStorage = this.sessionStorageFactory.asScoped(request);
+        // Wazuh: record the logout with the user of the session (ENS AUD.1M).
+        // get() returns null for a missing, expired or unreadable cookie.
+        const session = await sessionStorage.get().catch(() => null);
+        sessionStorage.clear();
+        recordLogout(context.security_plugin.logger, request, session);
+        // Wazuh: this route skips the authentication handler, so record here
+        // a session that expired before the logout.
+        if (!session) {
+          recordSessionExpiry(context.security_plugin.logger, request, this.config.cookie.name);
+        }
         return response.ok({
           body: {},
         });
@@ -251,7 +263,7 @@ export class BasicAuthRoutes {
             username: user.username,
             authType: AuthType.BASIC,
             isAnonymousAuth: true,
-            expiryTime: Date.now() + this.config.session.ttl,
+            expiryTime: Date.now() + getSessionTtl(this.config),
           };
 
           if (user.multitenancy_enabled) {
