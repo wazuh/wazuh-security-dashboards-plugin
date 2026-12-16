@@ -14,9 +14,12 @@
  */
 
 // Wazuh: covers the derived Secure flag added for
-// https://github.com/wazuh/wazuh-dashboard/issues/1520
+// https://github.com/wazuh/wazuh-dashboard/issues/1520 and the derived SameSite
+// attribute.
 
 import {
+  getCookieSameSite,
+  getSecurityCookieOptions,
   isCookieSecure,
   setDerivedCookieSecure,
   clearOldVersionCookieValue,
@@ -63,5 +66,45 @@ describe('clearOldVersionCookieValue', () => {
 
   it('omits Secure when the listener is plain HTTP', () => {
     expect(clearOldVersionCookieValue(configWith(undefined))).not.toContain('Secure');
+  });
+});
+
+type SameSite = SecurityPluginConfigType['cookie']['isSameSite'];
+type AuthTypeSetting = SecurityPluginConfigType['auth']['type'];
+
+const sameSiteConfig = (isSameSite: SameSite, type: AuthTypeSetting = '') =>
+  ({ cookie: { isSameSite }, auth: { type } } as SecurityPluginConfigType);
+
+describe('getCookieSameSite', () => {
+  it.each([
+    ['empty (the default)', ''],
+    ['basicauth', ['basicauth']],
+    ['openid', ['basicauth', 'openid']],
+    ['jwt', 'jwt'],
+  ])('derives Lax when the setting is unset and auth.type is %s', (_, type) => {
+    expect(getCookieSameSite(sameSiteConfig(undefined, type))).toBe('Lax');
+  });
+
+  it.each([
+    ['a string', 'saml'],
+    ['a list', ['basicauth', 'saml']],
+    ['any case', ['basicauth', 'SAML']],
+  ])('derives no attribute when auth.type includes saml as %s', (_, type) => {
+    expect(getCookieSameSite(sameSiteConfig(undefined, type))).toBeUndefined();
+  });
+
+  it('honours an explicit false as no attribute', () => {
+    expect(getCookieSameSite(sameSiteConfig(false, ['basicauth']))).toBeUndefined();
+  });
+
+  it.each(['Strict', 'Lax', 'None'] as const)('honours an explicit %s, even with saml', (value) => {
+    expect(getCookieSameSite(sameSiteConfig(value, ['basicauth', 'saml']))).toBe(value);
+  });
+});
+
+describe('getSecurityCookieOptions', () => {
+  it('sets the derived SameSite on the session cookie', () => {
+    expect(getSecurityCookieOptions(sameSiteConfig(undefined)).sameSite).toBe('Lax');
+    expect(getSecurityCookieOptions(sameSiteConfig(undefined, 'saml')).sameSite).toBeUndefined();
   });
 });

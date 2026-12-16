@@ -31,6 +31,18 @@ import {
   ExtraAuthStorageOptions,
   setExtraAuthStorage,
 } from '../../../session/cookie_splitter';
+import { recordLogout } from '../../session_end_record';
+import { getSessionTtl } from '../../../session/session_ttl'; // Wazuh
+
+// Wazuh: logged with every single sign-on failure, so administrators know what to check.
+const SIGN_IN_FAILURE_HINT =
+  'Check the SAML settings of the indexer security configuration ' +
+  '(idp.metadata_url, idp.entity_id, sp.entity_id, kibana_url) and the indexer log.';
+
+// Wazuh: logged with every single sign-on failure, so administrators know what to check.
+const SIGN_IN_FAILURE_HINT =
+  'Check the SAML settings of the indexer security configuration ' +
+  '(idp.metadata_url, idp.entity_id, sp.entity_id, kibana_url) and the indexer log.';
 
 // Wazuh: logged with every single sign-on failure, so administrators know what to check.
 const SIGN_IN_FAILURE_HINT =
@@ -184,7 +196,7 @@ export class SamlAuthRoutes {
             credentials.authorization
           );
 
-          let expiryTime = Date.now() + this.config.session.ttl;
+          let expiryTime = Date.now() + getSessionTtl(this.config);
           const [headerEncoded, payloadEncoded, signature] = credentials.authorization.split('.');
           if (!payloadEncoded) {
             context.security_plugin.logger.error('JWT token payload not found');
@@ -268,7 +280,7 @@ export class SamlAuthRoutes {
             credentials.authorization
           );
 
-          let expiryTime = Date.now() + this.config.session.ttl;
+          let expiryTime = Date.now() + getSessionTtl(this.config);
           const [headerEncoded, payloadEncoded, signature] = credentials.authorization.split('.');
           if (!payloadEncoded) {
             context.security_plugin.logger.error('JWT token payload not found');
@@ -452,11 +464,17 @@ export class SamlAuthRoutes {
       async (context, request, response) => {
         try {
           const authInfo = await this.securityClient.authinfo(request);
+          // Wazuh: read the session before clearing it, to record the logout.
+          const session = await this.sessionStorageFactory
+            .asScoped(request)
+            .get()
+            .catch(() => null);
           await clearSplitCookies(
             request,
             this.getExtraAuthStorageOptions(context.security_plugin.logger)
           );
           this.sessionStorageFactory.asScoped(request).clear();
+          recordLogout(context.security_plugin.logger, request, session);
           // TODO: need a default logout page
           const redirectUrl =
             authInfo.sso_logout_url || this.coreSetup.http.basePath.serverBasePath || '/';
