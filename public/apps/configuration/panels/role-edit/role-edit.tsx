@@ -23,7 +23,7 @@ import {
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useRef } from 'react';
 import { isEmpty } from 'lodash';
 import { BreadcrumbsPageDependencies } from '../../../types';
 import { CLUSTER_PERMISSIONS, DocLinks, INDEX_PERMISSIONS } from '../../constants';
@@ -43,6 +43,7 @@ import {
   TenantPanel,
   unbuildTenantPermissionState,
 } from './tenant-panel';
+import { PENDING_PERMISSION_MESSAGE } from './permission-combo-box';
 import { RoleIndexPermissionStateClass, RoleTenantPermissionStateClass } from './types';
 import { buildHashUrl, buildUrl } from '../../utils/url-builder';
 import { ComboBoxOptions, Action, ActionGroupItem } from '../../types';
@@ -88,6 +89,7 @@ export function RoleEdit(props: RoleEditDeps) {
   const [toasts, addToast, removeToast] = useToastState();
 
   const [isFormValid, setIsFormValid] = useState<boolean>(true);
+  const pendingPermissionBoxes = useRef(new Set<object>()).current;
 
   const dataSourceEnabled = !!props.depsStart.dataSource?.dataSourceEnabled;
   const { dataSource, setDataSource } = useContext(DataSourceContext)!;
@@ -163,6 +165,11 @@ export function RoleEdit(props: RoleEditDeps) {
   }, [props.coreStart.http, props.config.multitenancy]);
 
   const updateRoleHandler = async () => {
+    // The toast covers boxes hidden inside a collapsed index permission.
+    if (pendingPermissionBoxes.size > 0) {
+      addToast({ id: 'pendingPermission', color: 'danger', title: PENDING_PERMISSION_MESSAGE });
+      return;
+    }
     try {
       // Remove index/tenant permissions with empty patterns.
       const validIndexPermission = roleIndexPermission.filter(
@@ -318,12 +325,14 @@ export function RoleEdit(props: RoleEditDeps) {
         state={roleClusterPermission}
         setState={setRoleClusterPermission}
         optionUniverse={clusterWisePermissionOptions}
+        pendingBoxes={pendingPermissionBoxes}
       />
       <EuiSpacer size="m" />
       <IndexPermissionPanel
         state={roleIndexPermission}
         setState={setRoleIndexPermission}
         optionUniverse={indexWisePermissionOptions}
+        pendingBoxes={pendingPermissionBoxes}
       />
       <EuiSpacer size="m" />
       {isMultiTenancyEnabled && (

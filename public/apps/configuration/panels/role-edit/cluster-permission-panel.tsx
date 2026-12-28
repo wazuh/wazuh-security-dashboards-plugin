@@ -14,7 +14,7 @@
  */
 
 import React, { Dispatch, SetStateAction } from 'react';
-import { EuiForm, EuiFlexGroup, EuiFlexItem, EuiCompressedComboBox } from '@elastic/eui';
+import { EuiForm, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { ComboBoxOptions } from '../../types';
 import { ResourceType } from '../../../../../common';
 import { PanelWithHeader } from '../../utils/panel-with-header';
@@ -23,13 +23,15 @@ import { LIMIT_WIDTH_INPUT_CLASS } from '../../constants';
 import { ExternalLinkButton } from '../../utils/display-utils';
 import { buildHashUrl } from '../../utils/url-builder';
 import { DocLinks } from '../../constants';
+import { PermissionComboBox } from './permission-combo-box';
 
 export function ClusterPermissionPanel(props: {
   state: ComboBoxOptions;
   optionUniverse: ComboBoxOptions;
   setState: Dispatch<SetStateAction<ComboBoxOptions>>;
+  pendingBoxes?: Set<object>;
 }) {
-  const { state, optionUniverse, setState } = props;
+  const { state, optionUniverse, setState, pendingBoxes } = props;
   return (
     <PanelWithHeader
       headerText="Cluster permissions"
@@ -45,12 +47,12 @@ export function ClusterPermissionPanel(props: {
         >
           <EuiFlexGroup>
             <EuiFlexItem className={LIMIT_WIDTH_INPUT_CLASS}>
-              <EuiCompressedComboBox
-                placeholder="Search for action group name or permission name"
+              <PermissionComboBox
                 options={optionUniverse}
                 selectedOptions={state}
                 onChange={setState}
                 id="roles-cluster-permission-box"
+                pendingBoxes={pendingBoxes}
               />
             </EuiFlexItem>
             {/* TODO: 'Browse and select' button with a pop-up modal for selection */}

@@ -28,6 +28,7 @@ import {
   FieldLevelSecurityRow,
   AnonymizationRow,
 } from '../index-permission-panel';
+import { PermissionComboBox } from '../permission-combo-box';
 import { RoleIndexPermissionStateClass } from '../types';
 import {
   EuiCompressedComboBox,
@@ -140,7 +141,7 @@ describe('Role edit - index permission panel', () => {
       <IndexPermissionRow {...{ value, onChangeHandler, permisionOptionsSet }} />
     );
 
-    expect(component.find(EuiCompressedComboBox).first().prop('selectedOptions')).toBe(value);
+    expect(component.find(PermissionComboBox).first().prop('selectedOptions')).toBe(value);
   });
 
   it('DocLevelSecurityRow', () => {
