@@ -14,7 +14,7 @@
  */
 
 import { EuiCompressedComboBox, EuiCompressedFormRow } from '@elastic/eui';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ComboBoxOptions } from '../../types';
 
 export const PENDING_PERMISSION_MESSAGE = 'Select a permission from the list';
@@ -34,6 +34,7 @@ export function PermissionComboBox(props: {
   const [searchValue, setSearchValue] = useState('');
   const [hasFocus, setHasFocus] = useState(false);
   const [box] = useState({});
+  const comboBox = useRef<any>(null);
 
   const text = searchValue.trim().toLowerCase();
   const matchesText = (option: { label: string }) => option.label.toLowerCase() === text;
@@ -56,13 +57,24 @@ export function PermissionComboBox(props: {
       error={PENDING_PERMISSION_MESSAGE}
     >
       <EuiCompressedComboBox
+        ref={comboBox}
         placeholder="Search for action group name or permission name"
         options={options}
         selectedOptions={selectedOptions}
         onChange={onChange}
-        onSearchChange={setSearchValue}
+        onSearchChange={(value) => {
+          // OUI keeps the last picked position highlighted, and Enter would add it over the text.
+          comboBox.current?.clearActiveOption();
+          setSearchValue(value);
+        }}
         // Only set on an exact match, so the list never offers to add a custom permission.
-        onCreateOption={match && (() => onChange([...selectedOptions, match]))}
+        onCreateOption={
+          match &&
+          (() => {
+            // Returning nothing makes OUI clear the text, also when it was already selected.
+            if (!selectedOptions.some(matchesText)) onChange([...selectedOptions, match]);
+          })
+        }
         onFocus={() => setHasFocus(true)}
         onBlur={() => setHasFocus(false)}
       />

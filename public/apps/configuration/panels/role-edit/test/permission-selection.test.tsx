@@ -17,6 +17,8 @@ import React, { useState } from 'react';
 import { mount } from 'enzyme';
 import { act } from 'react-dom/test-utils';
 import { ComboBoxOptions } from '../../../types';
+import { INDEX_PERMISSIONS } from '../../../constants';
+import { stringToComboBoxOption } from '../../../utils/combo-box-utils';
 import { ClusterPermissionPanel } from '../cluster-permission-panel';
 import { IndexPermissionRow } from '../index-permission-panel';
 import { PENDING_PERMISSION_MESSAGE } from '../permission-combo-box';
@@ -36,14 +38,22 @@ jest.mock('react', () => ({
   useContext: jest.fn().mockReturnValue({ dataSource: { id: 'test' }, setDataSource: jest.fn() }),
 }));
 
+// Grouped like RoleEdit passes them: OUI counts a group title as a match.
 const options = [
-  'cluster_composite_ops',
-  'cluster_composite_ops_ro',
-  'read',
-  'indices:data/read',
-].map((label) => ({ label }));
+  {
+    label: 'Permission groups',
+    options: [
+      'cluster_composite_ops',
+      'cluster_composite_ops_ro',
+      'data_access',
+      'read',
+      'write',
+    ].map(stringToComboBoxOption),
+  },
+  { label: 'Index permissions', options: INDEX_PERMISSIONS.map(stringToComboBoxOption) },
+];
 
-function typeAndEnter(Box: (p: any) => JSX.Element, text: string) {
+function renderBox(Box: (p: any) => JSX.Element) {
   let selected: ComboBoxOptions = [];
   function Harness() {
     const [state, setState] = useState<ComboBoxOptions>([]);
@@ -55,10 +65,12 @@ function typeAndEnter(Box: (p: any) => JSX.Element, text: string) {
   act(() => {
     input.simulate('focus');
   });
-  input.simulate('change', { target: { value: text } });
-  input.simulate('keydown', { key: 'Enter' });
-  component.unmount();
-  return selected.map((option) => option.label);
+  return {
+    type: (value: string) => input.simulate('change', { target: { value } }),
+    press: (key: string) => input.simulate('keydown', { key }),
+    selected: () => selected.map((option) => option.label),
+    unmount: () => component.unmount(),
+  };
 }
 
 const cluster = (p: any) => (
@@ -72,15 +84,51 @@ describe.each([
   ['Cluster permissions', cluster],
   ['Index permissions', index],
 ])('%s box', (_name, Box) => {
+  let box: ReturnType<typeof renderBox>;
+  const enter = (text: string) => {
+    box.type(text);
+    box.press('Enter');
+  };
+
+  beforeEach(() => {
+    box = renderBox(Box);
+  });
+  afterEach(() => box.unmount());
+
   it.each(['cluster_composite_ops_ro', 'cluster_composite_ops', 'read'])(
     'selects %s on Enter',
     (text) => {
-      expect(typeAndEnter(Box, text)).toEqual([text]);
+      enter(text);
+      expect(box.selected()).toEqual([text]);
     }
   );
 
   it('does not select text that is not an available option', () => {
-    expect(typeAndEnter(Box, 'rea')).toEqual([]);
+    enter('rea');
+    expect(box.selected()).toEqual([]);
+  });
+
+  it.each([
+    ['data_access', 3],
+    ['write', 5],
+  ])('selects the typed permission after %s was picked with the arrows', (picked, downs) => {
+    for (let i = 0; i < downs; i++) box.press('ArrowDown');
+    box.press('Enter');
+    enter('read');
+    expect(box.selected()).toEqual([picked, 'read']);
+  });
+
+  it('still selects the option highlighted with the arrows after typing', () => {
+    box.type('composite_ops_r');
+    box.press('ArrowDown');
+    box.press('Enter');
+    expect(box.selected()).toEqual(['cluster_composite_ops_ro']);
+  });
+
+  it('does not add a selected permission twice', () => {
+    enter('read');
+    enter('read ');
+    expect(box.selected()).toEqual(['read']);
   });
 });
 
@@ -92,6 +140,15 @@ describe.each(['create', 'edit', 'duplicate'] as const)('Role %s with typed text
       navGroup: { getNavGroupEnabled: jest.fn().mockReturnValue(false) },
       setBreadcrumbs: jest.fn(),
     },
+  };
+
+  // RoleEdit's other props are not read by the form
+  const props: any = {
+    sourceRoleName: 'role',
+    coreStart,
+    depsStart: { navigation: { ui: { HeaderControl: {} } } },
+    params: {},
+    config: { multitenancy: { enabled: false } },
   };
 
   beforeEach(() => {
@@ -111,16 +168,7 @@ describe.each(['create', 'edit', 'duplicate'] as const)('Role %s with typed text
     async (boxId) => {
       let component: any;
       await act(async () => {
-        component = mount(
-          <RoleEdit
-            action={action}
-            sourceRoleName="role"
-            coreStart={coreStart as any}
-            depsStart={{ navigation: { ui: { HeaderControl: {} } } } as any}
-            params={{} as any}
-            config={{ multitenancy: { enabled: false } } as any}
-          />
-        );
+        component = mount(<RoleEdit {...props} action={action} />);
       });
       component.update();
 
