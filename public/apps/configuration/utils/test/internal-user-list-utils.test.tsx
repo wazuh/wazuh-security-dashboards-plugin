@@ -13,14 +13,24 @@
  *   permissions and limitations under the License.
  */
 
-import { fetchUserNameList, getUserList, transformUserData } from '../internal-user-list-utils';
+import {
+  fetchUserNameList,
+  getUserList,
+  removeUsersFromRoleMappings,
+  requestDeleteUsers,
+  transformUserData,
+} from '../internal-user-list-utils';
 // Import RequestContext
 
 const mockedHttpGet = jest.fn().mockResolvedValue({ data: {} });
+const mockedHttpPost = jest.fn();
+const mockedHttpDelete = jest.fn();
 
 jest.mock('../../utils/request-utils', () => ({
   createRequestContextWithDataSourceId: jest.fn(() => ({
     httpGet: mockedHttpGet,
+    httpPost: mockedHttpPost,
+    httpDelete: mockedHttpDelete,
   })),
 }));
 
@@ -64,5 +74,40 @@ describe('Internal user list utils', () => {
       url: '/api/v1/configuration/internalusers',
     });
     expect(test).toEqual([]);
+  });
+
+  it('requestDeleteUsers tries every user and returns the ones that failed', async () => {
+    jest.spyOn(console, 'error').mockImplementationOnce(() => {});
+    mockedHttpDelete.mockRejectedValueOnce(new Error());
+
+    expect(await requestDeleteUsers({} as any, ['a', 'b'], '')).toEqual(['a']);
+    expect(mockedHttpDelete).toHaveBeenCalledTimes(2);
+  });
+
+  it('removeUsersFromRoleMappings keeps the rest of each mapping and skips locked ones', async () => {
+    jest.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const mapping = { users: ['a', 'keep'], backend_roles: ['br'], hosts: ['h'] };
+    mockedHttpGet.mockResolvedValueOnce({
+      data: {
+        editable: { ...mapping, description: 'd', reserved: false, and_backend_roles: [] },
+        failing: mapping,
+        reserved: { ...mapping, reserved: true },
+        hidden: { ...mapping, hidden: true },
+        fixed: { ...mapping, static: true },
+        anded: { ...mapping, and_backend_roles: ['x'] },
+        other: { ...mapping, users: ['keep'] },
+      },
+    });
+    mockedHttpPost.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error());
+
+    const failed = await removeUsersFromRoleMappings({} as any, ['a'], '');
+
+    expect(failed).toEqual([{ roleName: 'failing', users: ['a'] }]);
+    expect(mockedHttpPost).toHaveBeenCalledTimes(2);
+    expect(mockedHttpPost.mock.calls[0][0]).toEqual({
+      http: {},
+      url: '/api/v1/configuration/rolesmapping/editable',
+      body: { description: 'd', users: ['keep'], backend_roles: ['br'], hosts: ['h'] },
+    });
   });
 });

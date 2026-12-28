@@ -19,6 +19,7 @@
 
 | Issue | Comment |
 | ----- | ------- |
+| [#906](https://github.com/wazuh/wazuh-security-dashboards-plugin/issues/906) | Named the internal users and their indexer roles when deleting them, offered to remove those role mappings, and showed an error when something fails |
 
 ## Prior versions
 
