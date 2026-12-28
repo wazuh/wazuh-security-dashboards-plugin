@@ -9,6 +9,7 @@
 
 | Issue | Comment |
 | ----- | ------- |
+| [#902](https://github.com/wazuh/wazuh-security-dashboards-plugin/issues/902) | Said that a new internal user also needs a Wazuh role, with a link to assign it, and that the `admin` backend role gives access to the indexer only |
 
 ### Removed
 

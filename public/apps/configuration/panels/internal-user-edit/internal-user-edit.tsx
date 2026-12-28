@@ -49,6 +49,7 @@ import { BackendRolePanel } from './backend-role-panel';
 import { DataSourceContext } from '../../app-router';
 import { SecurityPluginTopNavMenu } from '../../top-nav-menu';
 import { PageHeader } from '../../header/header-components';
+import { addUserNeedsWazuhRoleToast } from '../../utils/wazuh-role-mapping-utils';
 
 interface InternalUserEditDeps extends BreadcrumbsPageDependencies {
   action: 'create' | 'edit' | 'duplicate';
@@ -127,17 +128,24 @@ export function InternalUserEdit(props: InternalUserEditDeps) {
 
       await updateUser(props.coreStart.http, userName, updateObject, dataSource.id);
 
-      setCrossPageToast(buildUrl(ResourceType.users), {
-        id: 'updateUserSucceeded',
-        color: 'success',
-        title: `${getSuccessToastMessage(
-          'User',
-          props.action,
-          userName,
-          dataSourceEnabled,
-          dataSource
-        )}`,
-      });
+      const successMessage = getSuccessToastMessage(
+        'User',
+        props.action,
+        userName,
+        dataSourceEnabled,
+        dataSource
+      );
+      // Wazuh: A new account also needs a Wazuh role. Not said for users of a remote data source:
+      // the dashboard signs users in against the local cluster only.
+      if (props.action !== 'edit' && !dataSource.id) {
+        addUserNeedsWazuhRoleToast(props.coreStart, successMessage, userName);
+      } else {
+        setCrossPageToast(buildUrl(ResourceType.users), {
+          id: 'updateUserSucceeded',
+          color: 'success',
+          title: successMessage,
+        });
+      }
       // Redirect to user listing
       window.location.href = buildHashUrl(ResourceType.users);
     } catch (e) {
