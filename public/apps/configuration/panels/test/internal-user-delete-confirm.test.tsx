@@ -40,7 +40,7 @@ describe('DeleteUsersConfirmText', () => {
     const items = component.find('li').map((item) => item.text());
 
     expect(items[0]).toBe('user_1: mapped to readall, locked (cannot be removed here)');
-    expect(items[1]).toBe('user_2: not mapped to any indexer role');
+    expect(items[1]).toBe('user_2: not listed by name in any indexer role mapping');
     expect(component.find(EuiCheckbox).prop('checked')).toBe(true);
   });
 

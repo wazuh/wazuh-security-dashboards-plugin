@@ -130,7 +130,7 @@ exports[`User list AccessError component should load access error component 1`] 
     dismissToast={[Function]}
     side="right"
     toastLifeTimeMs={10000}
-    toasts={null}
+    toasts={Array []}
   />
 </Fragment>
 `;

@@ -54,7 +54,7 @@ export function DeleteUsersConfirmText(props: DeleteUsersConfirmTextProps) {
                       isRoleMappingEditable(mapping) ? name : `${name} (cannot be removed here)`
                     )
                     .join(', ')}`
-                : ': not mapped to any indexer role')}
+                : ': not listed by name in any indexer role mapping')}
           </li>
         ))}
       </ul>

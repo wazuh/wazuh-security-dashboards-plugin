@@ -19,6 +19,7 @@ import React from 'react';
 import { EMPTY_FIELD_VALUE } from '../../ui-constants';
 import { useDeleteConfirmState } from '../../utils/delete-confirm-modal-utils';
 import {
+  getRoleMappings,
   getUserList,
   InternalUsersListing,
   removeUsersFromRoleMappings,
@@ -188,7 +189,8 @@ describe('User list', () => {
           .mockImplementationOnce(() => [users, setSelected])
           // The named `useState` calls between these are not reached by this spy.
           .mockImplementationOnce(() => [roleMappings, jest.fn()])
-          .mockImplementationOnce(() => [removeMappings, jest.fn()]);
+          .mockImplementationOnce(() => [removeMappings, jest.fn()])
+          .mockImplementationOnce(() => [users.map((user) => user.username), jest.fn()]);
         shallow(
           <UserList
             coreStart={mockCoreStart as any}
@@ -238,6 +240,63 @@ describe('User list', () => {
         expect(removeUsersFromRoleMappings).not.toBeCalled();
         expect(addToast).not.toBeCalled();
       });
+    });
+  });
+
+  describe('Delete click', () => {
+    const coreStart = {
+      http: { basePath: { serverBasePath: '' } },
+      uiSettings: { get: jest.fn().mockReturnValue(false) },
+    };
+    const showModal = jest.fn();
+    const users = [{ username: 'user_1' }];
+
+    const clickDelete = async () => {
+      jest.clearAllMocks();
+      jest.spyOn(React, 'useState').mockRestore();
+      (useDeleteConfirmState as jest.Mock).mockReturnValue([showModal, '']);
+      (requestDeleteUsers as jest.Mock).mockResolvedValue([]);
+      const component = shallow(
+        <UserList
+          coreStart={coreStart as any}
+          depsStart={{ navigation: {} }}
+          params={{} as any}
+          config={{} as any}
+        />
+      );
+      const select = (selected: object[]) =>
+        (component.find(EuiInMemoryTable).prop('selection') as any).onSelectionChange(selected);
+      select(users);
+      component.find('[data-test-subj="delete"]').simulate('click');
+      await new Promise((resolve) => process.nextTick(resolve));
+      return select;
+    };
+    // The latest arguments of the confirmation hook: [handleDelete, entity, text].
+    const lastModal = () => (useDeleteConfirmState as jest.Mock).mock.calls.slice(-1)[0];
+
+    it('reads the mappings of the data source and opens the confirmation with them', async () => {
+      const mappings = { readall: { users: ['user_1'] } };
+      (getRoleMappings as jest.Mock).mockResolvedValueOnce(mappings);
+      const select = await clickDelete();
+
+      expect(getRoleMappings).toBeCalledWith(coreStart.http, 'test');
+      expect(showModal).toBeCalled();
+      expect(lastModal()[2].props.roleMappings).toBe(mappings);
+
+      // A selection made after the click is not deleted.
+      select([...users, { username: 'user' }]);
+      expect(lastModal()[2].props.users).toEqual(['user_1']);
+      await lastModal()[0]();
+      expect(requestDeleteUsers).toBeCalledWith(coreStart.http, ['user_1'], 'test');
+    });
+
+    it('opens the confirmation without mappings when they cannot be read', async () => {
+      jest.spyOn(console, 'error').mockImplementationOnce(() => {});
+      (getRoleMappings as jest.Mock).mockRejectedValueOnce(new Error());
+      await clickDelete();
+
+      expect(showModal).toBeCalled();
+      expect(lastModal()[2].props.roleMappings).toBeUndefined();
     });
   });
 

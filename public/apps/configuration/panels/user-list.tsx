@@ -143,18 +143,23 @@ export function UserList(props: AppDependencies) {
 
   const [roleMappings, setRoleMappings] = React.useState<DataObject<RoleMapping>>();
   const [removeMappings, setRemoveMappings] = React.useState(true);
+  // Fixed when Delete is clicked: the selection can change while the mappings are read.
+  const [usersToDelete, setUsersToDelete] = React.useState<string[]>([]);
   const [toasts, addToast, removeToast] = useToastState();
   const deleting = useRef(false);
 
   // Stays until dismissed: it lists what is left to clean up by hand.
   const addDeleteErrorToast = (id: string, title: string, text: string) =>
-    addToast({ ...createErrorToast(id, title, text), toastLifeTimeMs: 2 ** 31 - 1 });
+    addToast({
+      // Unique, so that dismissing one does not also dismiss an earlier one.
+      ...createErrorToast(`${id}-${Date.now()}`, title, text),
+      toastLifeTimeMs: 2 ** 31 - 1,
+    });
 
   const handleDelete = async () => {
     // The confirm button stays enabled while the requests run.
     if (deleting.current) return;
     deleting.current = true;
-    const usersToDelete: string[] = selection.map((r) => r.username);
     try {
       const failed = await requestDeleteUsers(props.coreStart.http, usersToDelete, dataSource.id);
       const deleted = difference(usersToDelete, failed);
@@ -162,7 +167,7 @@ export function UserList(props: AppDependencies) {
       // that had been just deleted, probably because ES takes some time to sync to all nodes.
       // So here remove the deleted users from local memory directly.
       setUserData(userData.filter((user) => !deleted.includes(user.username)));
-      setSelection(selection.filter((user) => failed.includes(user.username)));
+      setSelection(selection.filter((user) => !deleted.includes(user.username)));
       if (failed.length) {
         addDeleteErrorToast(
           'deleteUsersFailed',
@@ -185,7 +190,7 @@ export function UserList(props: AppDependencies) {
               'Failed to update role mappings',
               `Deleted users are still mapped: ${notUpdated
                 .map(({ roleName, users }) => `${roleName} (${users.join(', ')})`)
-                .join('; ')}. The other role mappings were updated.`
+                .join('; ')}.`
             );
           }
         } catch (e) {
@@ -207,7 +212,7 @@ export function UserList(props: AppDependencies) {
     'user(s)',
     <DeleteUsersConfirmText
       application={props.coreStart.application}
-      users={selection.map((r) => r.username)}
+      users={usersToDelete}
       roleMappings={roleMappings}
       removeMappings={removeMappings}
       onChangeRemoveMappings={setRemoveMappings}
@@ -217,6 +222,7 @@ export function UserList(props: AppDependencies) {
   // Read the mappings before opening, so the confirmation never offers what it has not listed.
   const openDeleteConfirm = async () => {
     closeActionsMenu();
+    setUsersToDelete(selection.map((r) => r.username));
     setRemoveMappings(true);
     try {
       setRoleMappings(await getRoleMappings(props.coreStart.http, dataSource.id));
@@ -265,6 +271,7 @@ export function UserList(props: AppDependencies) {
       Export JSON
     </EuiSmallButtonEmpty>,
     <EuiSmallButtonEmpty
+      data-test-subj="delete"
       key="delete"
       color="danger"
       onClick={openDeleteConfirm}
