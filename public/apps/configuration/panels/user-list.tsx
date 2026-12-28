@@ -118,6 +118,8 @@ export function UserList(props: AppDependencies) {
   const { dataSource, setDataSource } = useContext(DataSourceContext)!;
 
   React.useEffect(() => {
+    // Names selected in another data source must not be acted on in this one.
+    setSelection([]);
     const fetchData = async () => {
       try {
         setLoading(true);
@@ -147,9 +149,14 @@ export function UserList(props: AppDependencies) {
   const [usersToDelete, setUsersToDelete] = React.useState<string[]>([]);
   const [toasts, addToast, removeToast] = useToastState();
   const [isDeleting, setIsDeleting] = React.useState(false);
+  // `isDeleting` disables Delete; the ref also stops a second confirm before the next render.
+  const deleting = useRef(false);
+  // `dataSource` is undefined when the data source picker cannot select any.
   // The data source on screen now, to discard what was requested for a previous one.
-  const shownDataSourceId = useRef(dataSource.id);
-  shownDataSourceId.current = dataSource.id;
+  const shownDataSourceId = useRef(dataSource?.id);
+  shownDataSourceId.current = dataSource?.id;
+  // The data source the open confirmation was built from.
+  const confirmDataSourceId = useRef(dataSource?.id);
 
   // Stays until dismissed: it lists what is left to clean up by hand.
   const addDeleteErrorToast = (id: string, title: string, text: string) =>
@@ -161,7 +168,16 @@ export function UserList(props: AppDependencies) {
 
   const handleDelete = async () => {
     // The confirm button stays enabled while the requests run.
-    if (isDeleting) return;
+    if (deleting.current) return;
+    if (!dataSource || dataSource.id !== confirmDataSourceId.current) {
+      addDeleteErrorToast(
+        'deleteUsersFailed',
+        'Failed to delete users',
+        'The data source changed. No user was deleted.'
+      );
+      return;
+    }
+    deleting.current = true;
     setIsDeleting(true);
     try {
       const failed = await requestDeleteUsers(props.coreStart.http, usersToDelete, dataSource.id);
@@ -209,6 +225,7 @@ export function UserList(props: AppDependencies) {
         }
       }
     } finally {
+      deleting.current = false;
       setIsDeleting(false);
     }
   };
@@ -228,6 +245,7 @@ export function UserList(props: AppDependencies) {
   // Read the mappings before opening, so the confirmation never offers what it has not listed.
   const openDeleteConfirm = async () => {
     closeActionsMenu();
+    if (!dataSource) return;
     setUsersToDelete(selection.map((r) => r.username));
     setRemoveMappings(true);
     try {
@@ -238,6 +256,7 @@ export function UserList(props: AppDependencies) {
     }
     // Changed while the mappings were read: the users and mappings belong to the previous one.
     if (shownDataSourceId.current !== dataSource.id) return;
+    confirmDataSourceId.current = dataSource.id;
     showDeleteConfirmModal();
   };
 

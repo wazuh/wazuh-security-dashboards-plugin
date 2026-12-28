@@ -257,14 +257,15 @@ describe('User list', () => {
       const promise = new Promise((done) => (resolve = done));
       return { promise, resolve };
     };
-    const mockDataSource = (id: string) =>
+    const mockDataSource = (id?: string) =>
       (useContext as jest.Mock).mockReturnValue({
-        dataSource: { id },
+        dataSource: id === undefined ? undefined : { id },
         setDataSource: jest.fn(),
       });
 
     afterEach(() => {
       mockDataSource('test');
+      jest.spyOn(React, 'useEffect').mockRestore();
     });
 
     const clickDelete = async (listed: object[] = []) => {
@@ -273,10 +274,12 @@ describe('User list', () => {
       (useDeleteConfirmState as jest.Mock).mockReturnValue([showModal, '']);
       (requestDeleteUsers as jest.Mock).mockResolvedValue([]);
       (removeUsersFromRoleMappings as jest.Mock).mockResolvedValue([]);
-      (getUserList as jest.Mock).mockResolvedValueOnce(listed);
-      // Runs the initial load, which shallow rendering skips.
-      jest.spyOn(React, 'useEffect').mockImplementationOnce((effect) => {
-        effect();
+      // Reset, as a queued value stays when a load fails before asking for the users.
+      (getUserList as jest.Mock).mockReset().mockResolvedValueOnce(listed);
+      // Shallow rendering skips effects, so the load of the latest render is run by hand.
+      let loadUsers: any = () => {};
+      jest.spyOn(React, 'useEffect').mockImplementation((effect) => {
+        loadUsers = effect;
       });
       const component = shallow(
         <UserList
@@ -288,9 +291,10 @@ describe('User list', () => {
       );
       const select = (selected: object[]) =>
         (component.find(EuiInMemoryTable).prop('selection') as any).onSelectionChange(selected);
+      loadUsers();
       await flush();
       const deleteButton = () => component.find('[data-test-subj="delete"]');
-      const switchDataSource = (id: string) => {
+      const switchDataSource = (id?: string) => {
         mockDataSource(id);
         component.setProps({});
       };
@@ -298,7 +302,8 @@ describe('User list', () => {
       select(users);
       deleteButton().simulate('click');
       await flush();
-      return { component, select, deleteButton, switchDataSource, listedUsers };
+      const reload = () => loadUsers();
+      return { component, select, deleteButton, switchDataSource, listedUsers, reload };
     };
     // The latest arguments of the confirmation hook: [handleDelete, entity, text].
     const lastModal = () => (useDeleteConfirmState as jest.Mock).mock.calls.slice(-1)[0];
@@ -338,6 +343,55 @@ describe('User list', () => {
       await flush();
 
       expect(showModal).not.toBeCalled();
+    });
+
+    it('renders and ignores Delete without a data source', async () => {
+      // The initial load logs that it has no data source.
+      jest.spyOn(console, 'log').mockImplementationOnce(() => {});
+      mockDataSource(undefined);
+      await clickDelete();
+
+      expect(getRoleMappings).not.toBeCalled();
+      expect(showModal).not.toBeCalled();
+    });
+
+    it.each([['other'], [undefined]])(
+      'does not delete if the data source is %s on confirm',
+      async (id) => {
+        const addToast = jest.fn();
+        const spy = jest
+          .spyOn(toastUtils, 'useToastState')
+          .mockReturnValue([[], addToast, jest.fn()]);
+        const { switchDataSource } = await clickDelete(users);
+
+        switchDataSource(id);
+        await lastModal()[0]();
+        spy.mockRestore();
+
+        expect(requestDeleteUsers).not.toBeCalled();
+        expect(addToast.mock.calls[0][0].text).toContain('No user was deleted');
+      }
+    );
+
+    it('clears the selection when the data source changes', async () => {
+      const { switchDataSource, reload, deleteButton } = await clickDelete(users);
+      expect(deleteButton().prop('disabled')).toBe(false);
+
+      switchDataSource('other');
+      (getUserList as jest.Mock).mockResolvedValueOnce(users);
+      reload();
+      await flush();
+
+      expect(deleteButton().prop('disabled')).toBe(true);
+    });
+
+    it('deletes once when confirmed twice before the next render', async () => {
+      await clickDelete(users);
+      const confirm = lastModal()[0];
+
+      await Promise.all([confirm(), confirm()]);
+
+      expect(requestDeleteUsers).toHaveBeenCalledTimes(1);
     });
 
     it('disables Delete while deleting and keeps the selection made meanwhile', async () => {
