@@ -15,7 +15,7 @@
 
 import { EuiBadge, EuiText, EuiInMemoryTable } from '@elastic/eui';
 import { shallow } from 'enzyme';
-import React from 'react';
+import React, { useContext } from 'react';
 import { EMPTY_FIELD_VALUE } from '../../ui-constants';
 import { useDeleteConfirmState } from '../../utils/delete-confirm-modal-utils';
 import {
@@ -190,7 +190,8 @@ describe('User list', () => {
           // The named `useState` calls between these are not reached by this spy.
           .mockImplementationOnce(() => [roleMappings, jest.fn()])
           .mockImplementationOnce(() => [removeMappings, jest.fn()])
-          .mockImplementationOnce(() => [users.map((user) => user.username), jest.fn()]);
+          .mockImplementationOnce(() => [users.map((user) => user.username), jest.fn()])
+          .mockImplementationOnce(() => [false, jest.fn()]);
         shallow(
           <UserList
             coreStart={mockCoreStart as any}
@@ -207,8 +208,8 @@ describe('User list', () => {
         (removeUsersFromRoleMappings as jest.Mock).mockResolvedValueOnce([]);
         await runDelete({}, true);
 
-        expect(setUsers).toBeCalledWith([users[1]]);
-        expect(setSelected).toBeCalledWith([users[1]]);
+        expect(setUsers.mock.calls[0][0](users)).toEqual([users[1]]);
+        expect(setSelected.mock.calls[0][0](users)).toEqual([users[1]]);
         expect(removeUsersFromRoleMappings).toBeCalledWith(1, ['user_1'], 'test');
         expect(addToast).toHaveBeenCalledTimes(1);
         expect(addToast.mock.calls[0][0].text).toBe('Not deleted: user_2. Deleted: user_1.');
@@ -250,12 +251,33 @@ describe('User list', () => {
     };
     const showModal = jest.fn();
     const users = [{ username: 'user_1' }];
+    const flush = () => new Promise((resolve) => process.nextTick(resolve));
+    const pending = () => {
+      let resolve: (value: any) => void = () => {};
+      const promise = new Promise((done) => (resolve = done));
+      return { promise, resolve };
+    };
+    const mockDataSource = (id: string) =>
+      (useContext as jest.Mock).mockReturnValue({
+        dataSource: { id },
+        setDataSource: jest.fn(),
+      });
 
-    const clickDelete = async () => {
+    afterEach(() => {
+      mockDataSource('test');
+    });
+
+    const clickDelete = async (listed: object[] = []) => {
       jest.clearAllMocks();
       jest.spyOn(React, 'useState').mockRestore();
       (useDeleteConfirmState as jest.Mock).mockReturnValue([showModal, '']);
       (requestDeleteUsers as jest.Mock).mockResolvedValue([]);
+      (removeUsersFromRoleMappings as jest.Mock).mockResolvedValue([]);
+      (getUserList as jest.Mock).mockResolvedValueOnce(listed);
+      // Runs the initial load, which shallow rendering skips.
+      jest.spyOn(React, 'useEffect').mockImplementationOnce((effect) => {
+        effect();
+      });
       const component = shallow(
         <UserList
           coreStart={coreStart as any}
@@ -266,10 +288,17 @@ describe('User list', () => {
       );
       const select = (selected: object[]) =>
         (component.find(EuiInMemoryTable).prop('selection') as any).onSelectionChange(selected);
+      await flush();
+      const deleteButton = () => component.find('[data-test-subj="delete"]');
+      const switchDataSource = (id: string) => {
+        mockDataSource(id);
+        component.setProps({});
+      };
+      const listedUsers = () => component.find(EuiInMemoryTable).prop('items');
       select(users);
-      component.find('[data-test-subj="delete"]').simulate('click');
-      await new Promise((resolve) => process.nextTick(resolve));
-      return select;
+      deleteButton().simulate('click');
+      await flush();
+      return { component, select, deleteButton, switchDataSource, listedUsers };
     };
     // The latest arguments of the confirmation hook: [handleDelete, entity, text].
     const lastModal = () => (useDeleteConfirmState as jest.Mock).mock.calls.slice(-1)[0];
@@ -277,7 +306,7 @@ describe('User list', () => {
     it('reads the mappings of the data source and opens the confirmation with them', async () => {
       const mappings = { readall: { users: ['user_1'] } };
       (getRoleMappings as jest.Mock).mockResolvedValueOnce(mappings);
-      const select = await clickDelete();
+      const { select } = await clickDelete();
 
       expect(getRoleMappings).toBeCalledWith(coreStart.http, 'test');
       expect(showModal).toBeCalled();
@@ -297,6 +326,52 @@ describe('User list', () => {
 
       expect(showModal).toBeCalled();
       expect(lastModal()[2].props.roleMappings).toBeUndefined();
+    });
+
+    it('does not open the confirmation if the data source changed meanwhile', async () => {
+      const mappings = pending();
+      (getRoleMappings as jest.Mock).mockReturnValueOnce(mappings.promise);
+      const { switchDataSource } = await clickDelete();
+
+      switchDataSource('other');
+      mappings.resolve({});
+      await flush();
+
+      expect(showModal).not.toBeCalled();
+    });
+
+    it('disables Delete while deleting and keeps the selection made meanwhile', async () => {
+      const listed = [{ username: 'user_1' }, { username: 'user_2' }];
+      const { select, deleteButton, listedUsers } = await clickDelete(listed);
+      const deletion = pending();
+      (requestDeleteUsers as jest.Mock).mockReturnValueOnce(deletion.promise);
+
+      const deleteDone = lastModal()[0]();
+      select([listed[1]]);
+      expect(deleteButton().prop('disabled')).toBe(true);
+
+      deletion.resolve([]);
+      await deleteDone;
+
+      expect(listedUsers()).toEqual([listed[1]]);
+      expect(deleteButton().prop('disabled')).toBe(false);
+      deleteButton().simulate('click');
+      await flush();
+      expect(lastModal()[2].props.users).toEqual(['user_2']);
+    });
+
+    it('leaves the list alone if the data source changed while deleting', async () => {
+      const { switchDataSource, listedUsers } = await clickDelete(users);
+      const deletion = pending();
+      (requestDeleteUsers as jest.Mock).mockReturnValueOnce(deletion.promise);
+
+      const deleteDone = lastModal()[0]();
+      switchDataSource('other');
+      deletion.resolve([]);
+      await deleteDone;
+
+      expect(requestDeleteUsers).toBeCalledWith(coreStart.http, ['user_1'], 'test');
+      expect(listedUsers()).toEqual(users);
     });
   });
 

@@ -146,7 +146,10 @@ export function UserList(props: AppDependencies) {
   // Fixed when Delete is clicked: the selection can change while the mappings are read.
   const [usersToDelete, setUsersToDelete] = React.useState<string[]>([]);
   const [toasts, addToast, removeToast] = useToastState();
-  const deleting = useRef(false);
+  const [isDeleting, setIsDeleting] = React.useState(false);
+  // The data source on screen now, to discard what was requested for a previous one.
+  const shownDataSourceId = useRef(dataSource.id);
+  shownDataSourceId.current = dataSource.id;
 
   // Stays until dismissed: it lists what is left to clean up by hand.
   const addDeleteErrorToast = (id: string, title: string, text: string) =>
@@ -158,16 +161,19 @@ export function UserList(props: AppDependencies) {
 
   const handleDelete = async () => {
     // The confirm button stays enabled while the requests run.
-    if (deleting.current) return;
-    deleting.current = true;
+    if (isDeleting) return;
+    setIsDeleting(true);
     try {
       const failed = await requestDeleteUsers(props.coreStart.http, usersToDelete, dataSource.id);
       const deleted = difference(usersToDelete, failed);
       // Refresh from server (calling fetchData) does not work here, the server still return the users
       // that had been just deleted, probably because ES takes some time to sync to all nodes.
       // So here remove the deleted users from local memory directly.
-      setUserData(userData.filter((user) => !deleted.includes(user.username)));
-      setSelection(selection.filter((user) => !deleted.includes(user.username)));
+      if (shownDataSourceId.current === dataSource.id) {
+        const isKept = (user: InternalUsersListing) => !deleted.includes(user.username);
+        setUserData((users) => users.filter(isKept));
+        setSelection((selected) => selected.filter(isKept));
+      }
       if (failed.length) {
         addDeleteErrorToast(
           'deleteUsersFailed',
@@ -203,7 +209,7 @@ export function UserList(props: AppDependencies) {
         }
       }
     } finally {
-      deleting.current = false;
+      setIsDeleting(false);
     }
   };
 
@@ -230,6 +236,8 @@ export function UserList(props: AppDependencies) {
       console.error(e);
       setRoleMappings(undefined);
     }
+    // Changed while the mappings were read: the users and mappings belong to the previous one.
+    if (shownDataSourceId.current !== dataSource.id) return;
     showDeleteConfirmModal();
   };
 
@@ -275,7 +283,11 @@ export function UserList(props: AppDependencies) {
       key="delete"
       color="danger"
       onClick={openDeleteConfirm}
-      disabled={selection.length === 0 || selection.some((e) => e.username === currentUsername)}
+      disabled={
+        isDeleting ||
+        selection.length === 0 ||
+        selection.some((e) => e.username === currentUsername)
+      }
     >
       Delete
     </EuiSmallButtonEmpty>,
