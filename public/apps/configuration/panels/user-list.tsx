@@ -19,6 +19,7 @@ import {
   EuiSmallButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiGlobalToastList,
   EuiInMemoryTable,
   EuiLink,
   EuiLoadingContent,
@@ -32,21 +33,26 @@ import {
   Query,
 } from '@elastic/eui';
 import { Dictionary, difference, isEmpty, map } from 'lodash';
-import React, { useContext, useState } from 'react';
+import React, { useContext, useRef, useState } from 'react';
 import { getAuthInfo } from '../../../utils/auth-info-utils';
 import { AppDependencies } from '../../types';
 import { API_ENDPOINT_INTERNALUSERS, DocLinks } from '../constants';
-import { Action } from '../types';
+import { Action, DataObject } from '../types';
 import { ResourceType } from '../../../../common';
 import { EMPTY_FIELD_VALUE } from '../ui-constants';
 import { useContextMenuState } from '../utils/context-menu';
 import { useDeleteConfirmState } from '../utils/delete-confirm-modal-utils';
 import { ExternalLink, tableItemsUIProps, truncatedListView } from '../utils/display-utils';
 import {
+  getRoleMappings,
   getUserList,
   InternalUsersListing,
+  removeUsersFromRoleMappings,
   requestDeleteUsers,
+  RoleMapping,
 } from '../utils/internal-user-list-utils';
+import { createErrorToast, useToastState } from '../utils/toast-utils';
+import { DeleteUsersConfirmText } from './internal-user-delete-confirm';
 import { showTableStatusMessage } from '../utils/loading-spinner-utils';
 import { buildHashUrl } from '../utils/url-builder';
 import { DataSourceContext } from '../app-router';
@@ -135,26 +141,91 @@ export function UserList(props: AppDependencies) {
     fetchData();
   }, [props.coreStart.http, dataSource]);
 
+  const [roleMappings, setRoleMappings] = React.useState<DataObject<RoleMapping>>();
+  const [removeMappings, setRemoveMappings] = React.useState(true);
+  const [toasts, addToast, removeToast] = useToastState();
+  const deleting = useRef(false);
+
+  // Stays until dismissed: it lists what is left to clean up by hand.
+  const addDeleteErrorToast = (id: string, title: string, text: string) =>
+    addToast({ ...createErrorToast(id, title, text), toastLifeTimeMs: 2 ** 31 - 1 });
+
   const handleDelete = async () => {
+    // The confirm button stays enabled while the requests run.
+    if (deleting.current) return;
+    deleting.current = true;
     const usersToDelete: string[] = selection.map((r) => r.username);
     try {
-      await requestDeleteUsers(props.coreStart.http, usersToDelete, dataSource.id);
+      const failed = await requestDeleteUsers(props.coreStart.http, usersToDelete, dataSource.id);
+      const deleted = difference(usersToDelete, failed);
       // Refresh from server (calling fetchData) does not work here, the server still return the users
       // that had been just deleted, probably because ES takes some time to sync to all nodes.
-      // So here remove the selected users from local memory directly.
-      setUserData(difference(userData, selection));
-      setSelection([]);
-    } catch (e) {
-      console.log(e);
+      // So here remove the deleted users from local memory directly.
+      setUserData(userData.filter((user) => !deleted.includes(user.username)));
+      setSelection(selection.filter((user) => failed.includes(user.username)));
+      if (failed.length) {
+        addDeleteErrorToast(
+          'deleteUsersFailed',
+          'Failed to delete users',
+          `Not deleted: ${failed.join(', ')}. Deleted: ${deleted.join(', ') || 'none'}.`
+        );
+      }
+
+      // No mappings means they could not be read, which the confirmation already says.
+      if (removeMappings && roleMappings && deleted.length) {
+        try {
+          const notUpdated = await removeUsersFromRoleMappings(
+            props.coreStart.http,
+            deleted,
+            dataSource.id
+          );
+          if (notUpdated.length) {
+            addDeleteErrorToast(
+              'removeRoleMappingsFailed',
+              'Failed to update role mappings',
+              `Deleted users are still mapped: ${notUpdated
+                .map(({ roleName, users }) => `${roleName} (${users.join(', ')})`)
+                .join('; ')}. The other role mappings were updated.`
+            );
+          }
+        } catch (e) {
+          console.error(e);
+          addDeleteErrorToast(
+            'removeRoleMappingsFailed',
+            'Failed to update role mappings',
+            `Deleted: ${deleted.join(', ')}. No role mapping was updated.`
+          );
+        }
+      }
     } finally {
-      closeActionsMenu();
+      deleting.current = false;
     }
   };
 
   const [showDeleteConfirmModal, deleteConfirmModal] = useDeleteConfirmState(
     handleDelete,
-    'user(s)'
+    'user(s)',
+    <DeleteUsersConfirmText
+      application={props.coreStart.application}
+      users={selection.map((r) => r.username)}
+      roleMappings={roleMappings}
+      removeMappings={removeMappings}
+      onChangeRemoveMappings={setRemoveMappings}
+    />
   );
+
+  // Read the mappings before opening, so the confirmation never offers what it has not listed.
+  const openDeleteConfirm = async () => {
+    closeActionsMenu();
+    setRemoveMappings(true);
+    try {
+      setRoleMappings(await getRoleMappings(props.coreStart.http, dataSource.id));
+    } catch (e) {
+      console.error(e);
+      setRoleMappings(undefined);
+    }
+    showDeleteConfirmModal();
+  };
 
   const actionsMenuItems = [
     <EuiSmallButtonEmpty
@@ -196,7 +267,7 @@ export function UserList(props: AppDependencies) {
     <EuiSmallButtonEmpty
       key="delete"
       color="danger"
-      onClick={showDeleteConfirmModal}
+      onClick={openDeleteConfirm}
       disabled={selection.length === 0 || selection.some((e) => e.username === currentUsername)}
     >
       Delete
@@ -325,6 +396,7 @@ export function UserList(props: AppDependencies) {
           {deleteConfirmModal}
         </EuiPageContent>
       )}
+      <EuiGlobalToastList toasts={toasts} toastLifeTimeMs={10000} dismissToast={removeToast} />
     </>
   );
 }

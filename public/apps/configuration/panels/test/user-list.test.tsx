@@ -21,8 +21,10 @@ import { useDeleteConfirmState } from '../../utils/delete-confirm-modal-utils';
 import {
   getUserList,
   InternalUsersListing,
+  removeUsersFromRoleMappings,
   requestDeleteUsers,
 } from '../../utils/internal-user-list-utils';
+import * as toastUtils from '../../utils/toast-utils';
 import { dictView, getColumns, UserList } from '../user-list';
 
 jest.mock('../../utils/internal-user-list-utils');
@@ -146,6 +148,7 @@ describe('User list', () => {
     });
 
     it('delete user', (done) => {
+      (requestDeleteUsers as jest.Mock).mockResolvedValueOnce([]);
       shallow(
         <UserList
           coreStart={mockCoreStart as any}
@@ -164,28 +167,76 @@ describe('User list', () => {
       });
     });
 
-    it('delete user error', (done) => {
-      requestDeleteUsers.mockImplementationOnce(() => {
-        throw new Error();
+    describe('delete result', () => {
+      const users = [{ username: 'user_1' }, { username: 'user_2' }];
+      let setUsers: jest.Mock;
+      let setSelected: jest.Mock;
+      let addToast: jest.Mock;
+
+      const runDelete = async (roleMappings: object | undefined, removeMappings: boolean) => {
+        jest.clearAllMocks();
+        setUsers = jest.fn();
+        setSelected = jest.fn();
+        addToast = jest.fn();
+        jest.spyOn(toastUtils, 'useToastState').mockReturnValueOnce([[], addToast, jest.fn()]);
+        jest.spyOn(React, 'useState').mockRestore();
+        jest
+          .spyOn(React, 'useState')
+          .mockImplementationOnce(() => [users, setUsers])
+          .mockImplementationOnce(() => [false, jest.fn()])
+          .mockImplementationOnce(() => [false, jest.fn()])
+          .mockImplementationOnce(() => [users, setSelected])
+          // The named `useState` calls between these are not reached by this spy.
+          .mockImplementationOnce(() => [roleMappings, jest.fn()])
+          .mockImplementationOnce(() => [removeMappings, jest.fn()]);
+        shallow(
+          <UserList
+            coreStart={mockCoreStart as any}
+            depsStart={{ navigation: {} }}
+            params={{} as any}
+            config={{} as any}
+          />
+        );
+        await (useDeleteConfirmState as jest.Mock).mock.calls[0][0]();
+      };
+
+      it('keeps the users that were not deleted and removes mappings of the rest only', async () => {
+        (requestDeleteUsers as jest.Mock).mockResolvedValueOnce(['user_2']);
+        (removeUsersFromRoleMappings as jest.Mock).mockResolvedValueOnce([]);
+        await runDelete({}, true);
+
+        expect(setUsers).toBeCalledWith([users[1]]);
+        expect(setSelected).toBeCalledWith([users[1]]);
+        expect(removeUsersFromRoleMappings).toBeCalledWith(1, ['user_1'], 'test');
+        expect(addToast).toHaveBeenCalledTimes(1);
+        expect(addToast.mock.calls[0][0].text).toBe('Not deleted: user_2. Deleted: user_1.');
       });
-      // Hide the error message
-      const loggingFunc = jest.fn();
-      jest.spyOn(console, 'log').mockImplementationOnce(loggingFunc);
-      shallow(
-        <UserList
-          coreStart={mockCoreStart as any}
-          depsStart={{ navigation: {} }}
-          params={{} as any}
-          config={{} as any}
-        />
-      );
-      const deleteFunc = useDeleteConfirmState.mock.calls[0][0];
 
-      deleteFunc();
+      it('says which role mappings still have deleted users', async () => {
+        (requestDeleteUsers as jest.Mock).mockResolvedValueOnce([]);
+        (removeUsersFromRoleMappings as jest.Mock).mockResolvedValueOnce([
+          { roleName: 'readall', users: ['user_1'] },
+        ]);
+        await runDelete({}, true);
 
-      process.nextTick(() => {
-        expect(loggingFunc).toBeCalled();
-        done();
+        expect(addToast.mock.calls[0][0].text).toContain('readall (user_1)');
+      });
+
+      it('says that no role mapping was updated when they cannot be read', async () => {
+        jest.spyOn(console, 'error').mockImplementationOnce(() => {});
+        (requestDeleteUsers as jest.Mock).mockResolvedValueOnce([]);
+        (removeUsersFromRoleMappings as jest.Mock).mockRejectedValueOnce(new Error());
+        await runDelete({}, true);
+
+        expect(addToast.mock.calls[0][0].text).toContain('No role mapping was updated');
+      });
+
+      it('leaves role mappings when not asked to remove them', async () => {
+        (requestDeleteUsers as jest.Mock).mockResolvedValueOnce([]);
+        await runDelete({}, false);
+
+        expect(removeUsersFromRoleMappings).not.toBeCalled();
+        expect(addToast).not.toBeCalled();
       });
     });
   });

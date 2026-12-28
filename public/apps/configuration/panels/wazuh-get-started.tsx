@@ -44,6 +44,7 @@ import { SecurityPluginTopNavMenu } from '../top-nav-menu';
 import { DataSourceContext } from '../app-router';
 import { getClusterInfo } from '../../../utils/datasource-utils';
 import { PageHeader } from '../header/header-components';
+import { openWazuhRolesMapping } from '../utils/wazuh-role-mapping-utils';
 
 // Wazuh documentation pages, for the docs version the dashboard core resolves from the Wazuh build.
 export const getWazuhDocLinks = (wazuhDocVersion: string) => {
@@ -57,10 +58,6 @@ export const getWazuhDocLinks = (wazuhDocVersion: string) => {
 };
 
 type WazuhDocLinks = ReturnType<typeof getWazuhDocLinks>;
-
-// App id and route of Server management > API access control, in the Wazuh main plugin.
-const API_ACCESS_CONTROL_APP_ID = 'security';
-const WAZUH_ROLES_MAPPING_PATH = '#/security?tab=roleMapping';
 
 const getAddBackendStep = (docLinks: WazuhDocLinks) => ({
   title: 'Optional: Add backends (LDAP, SSO)',
@@ -186,12 +183,6 @@ export function WazuhGetStarted(props: AppDependencies) {
   const { dataSource, setDataSource } = useContext(DataSourceContext)!;
 
   const wazuhDocLinks = getWazuhDocLinks(props.coreStart.docLinks.WAZUH_DOC_VERSION);
-  const openWazuhRolesMapping = () =>
-    props.coreStart.application.navigateToUrl(
-      props.coreStart.application.getUrlForApp(API_ACCESS_CONTROL_APP_ID, {
-        path: WAZUH_ROLES_MAPPING_PATH,
-      })
-    );
 
   let steps;
   if (props.config.ui.backend_configurable) {
@@ -267,7 +258,7 @@ export function WazuhGetStarted(props: AppDependencies) {
             <EuiFlexItem grow={false}>
               <EuiSmallButton
                 data-test-subj="how-access-works-wazuh-roles-mapping"
-                onClick={openWazuhRolesMapping}
+                onClick={() => openWazuhRolesMapping(props.coreStart.application)}
               >
                 Wazuh roles mapping
               </EuiSmallButton>

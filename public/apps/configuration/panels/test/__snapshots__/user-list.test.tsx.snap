@@ -126,5 +126,11 @@ exports[`User list AccessError component should load access error component 1`] 
   <AccessErrorComponent
     loading={false}
   />
+  <EuiGlobalToastList
+    dismissToast={[Function]}
+    side="right"
+    toastLifeTimeMs={10000}
+    toasts={null}
+  />
 </Fragment>
 `;
