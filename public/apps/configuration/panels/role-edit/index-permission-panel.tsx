@@ -46,6 +46,7 @@ import { LIMIT_WIDTH_INPUT_CLASS } from '../../constants';
 import { buildHashUrl } from '../../utils/url-builder';
 import { ExternalLinkButton } from '../../utils/display-utils';
 import { DocLinks } from '../../constants';
+import { PermissionComboBox } from './permission-combo-box';
 
 export function getEmptyIndexPermission(): RoleIndexPermissionStateClass {
   return {
@@ -138,6 +139,7 @@ export function IndexPermissionRow(props: {
   value: ComboBoxOptions;
   permisionOptionsSet: ComboBoxOptions;
   onChangeHandler: (s: ComboBoxOptions) => void;
+  pendingBoxes?: Set<object>;
 }) {
   return (
     <FormRow
@@ -149,12 +151,12 @@ export function IndexPermissionRow(props: {
     >
       <EuiFlexGroup>
         <EuiFlexItem className={LIMIT_WIDTH_INPUT_CLASS}>
-          <EuiCompressedComboBox
-            placeholder="Search for action group name or permission name"
+          <PermissionComboBox
             options={props.permisionOptionsSet}
             selectedOptions={props.value}
             onChange={props.onChangeHandler}
             id="roles-index-permission-box"
+            pendingBoxes={props.pendingBoxes}
           />
         </EuiFlexItem>
         {/* TODO: 'Browse and select' button with a pop-up modal for selection */}
@@ -252,7 +254,8 @@ export function AnonymizationRow(props: {
 export function generateIndexPermissionPanels(
   indexPermissions: RoleIndexPermissionStateClass[],
   permisionOptionsSet: ComboBoxOptions,
-  setRoleIndexPermission: Dispatch<SetStateAction<RoleIndexPermissionStateClass[]>>
+  setRoleIndexPermission: Dispatch<SetStateAction<RoleIndexPermissionStateClass[]>>,
+  pendingBoxes?: Set<object>
 ) {
   const panels = indexPermissions.map((permission, arrayIndex) => {
     const onValueChangeHandler = (attributeToUpdate: string) =>
@@ -288,6 +291,7 @@ export function generateIndexPermissionPanels(
             value={permission.allowedActions}
             permisionOptionsSet={permisionOptionsSet}
             onChangeHandler={onValueChangeHandler('allowedActions')}
+            pendingBoxes={pendingBoxes}
           />
           <DocLevelSecurityRow
             value={permission.docLevelSecurity}
@@ -317,8 +321,9 @@ export function IndexPermissionPanel(props: {
   state: RoleIndexPermissionStateClass[];
   optionUniverse: ComboBoxOptions;
   setState: Dispatch<SetStateAction<RoleIndexPermissionStateClass[]>>;
+  pendingBoxes?: Set<object>;
 }) {
-  const { state, optionUniverse, setState } = props;
+  const { state, optionUniverse, setState, pendingBoxes } = props;
   // Show one empty row if there is no data.
   useEffect(() => {
     if (isEmpty(state)) {
@@ -331,7 +336,7 @@ export function IndexPermissionPanel(props: {
       headerSubText="Index permissions allow you to specify how users in this role can access the specific indices. By default, no index permission is granted."
       helpLink={DocLinks.IndexPermissionsDoc}
     >
-      {generateIndexPermissionPanels(state, optionUniverse, setState)}
+      {generateIndexPermissionPanels(state, optionUniverse, setState, pendingBoxes)}
       <EuiSmallButton
         onClick={() => {
           appendElementToArray(setState, [], getEmptyIndexPermission());

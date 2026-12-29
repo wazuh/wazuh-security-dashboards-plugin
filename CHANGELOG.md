@@ -19,6 +19,7 @@
 
 | Issue | Comment |
 | ----- | ------- |
+| [#900](https://github.com/wazuh/wazuh-security-dashboards-plugin/issues/900) | Fixed roles being saved without permissions typed in the Cluster permissions or Index permissions boxes but not selected |
 
 ## Prior versions
 
