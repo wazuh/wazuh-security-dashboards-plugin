@@ -9,6 +9,7 @@
     "navigation",
     "savedObjectsManagement"
   ],
+  "requiredBundles": ["opensearchDashboardsReact"],
   "optionalPlugins": [
     "managementOverview",
     "dataSource",

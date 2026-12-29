@@ -19,7 +19,16 @@ import { InternalUserUpdate } from '../../../types';
 import { getUserDetail, updateUser } from '../../../utils/internal-user-detail-utils';
 import { createErrorToast } from '../../../utils/toast-utils';
 import { AttributePanel } from '../attribute-panel';
+import { NameRow } from '../../../utils/name-row';
+import { PasswordEditPanel } from '../../../utils/password-edit-panel';
 import { InternalUserEdit } from '../internal-user-edit';
+import { setCrossPageToast } from '../../../utils/storage-utils';
+import { addUserNeedsWazuhRoleToast } from '../../../utils/wazuh-role-mapping-utils';
+
+jest.mock('../../../utils/storage-utils', () => ({ setCrossPageToast: jest.fn() }));
+jest.mock('../../../utils/wazuh-role-mapping-utils', () => ({
+  addUserNeedsWazuhRoleToast: jest.fn(),
+}));
 
 jest.mock('../../../utils/internal-user-detail-utils', () => ({
   getUserDetail: jest.fn().mockResolvedValue({ attributes: {}, backend_roles: [] }),
@@ -30,6 +39,7 @@ jest.mock('../../../utils/toast-utils', () => ({
   createErrorToast: jest.fn(),
   createUnknownErrorToast: jest.fn(),
   useToastState: jest.fn().mockReturnValue([[], jest.fn(), jest.fn()]),
+  getSuccessToastMessage: jest.fn().mockReturnValue('success'),
 }));
 jest.mock('react', () => ({
   ...jest.requireActual('react'),
@@ -146,4 +156,47 @@ describe('Internal user edit', () => {
     expect(createErrorToast).toBeCalled();
     expect(updateUser).toBeCalledTimes(0);
   });
+
+  it.each`
+    action         | dataSourceId | notice
+    ${'create'}    | ${''}        | ${true}
+    ${'duplicate'} | ${''}        | ${true}
+    ${'edit'}      | ${''}        | ${false}
+    ${'create'}    | ${'remote'}  | ${false}
+  `(
+    'Wazuh role notice on $action with data source "$dataSourceId": $notice',
+    async ({ action, dataSourceId, notice }) => {
+      (React.useContext as jest.Mock).mockReturnValue({
+        dataSource: { id: dataSourceId },
+        setDataSource: jest.fn(),
+      });
+      // Back to real state, to type a user name and a password.
+      useState.mockRestore();
+
+      const component = shallow(
+        <InternalUserEdit
+          action={action}
+          sourceUserName={sampleUsername}
+          buildBreadcrumbs={buildBreadcrumbs}
+          coreStart={mockCoreStart as any}
+          depsStart={{} as any}
+          params={{} as any}
+          config={{} as any}
+        />
+      );
+      component.find(NameRow).prop('setNameState')('new-user');
+      component.find(PasswordEditPanel).prop('updatePassword')('secret');
+      await component.find('#submit').prop('onClick')!({} as any);
+
+      expect(addUserNeedsWazuhRoleToast).toHaveBeenCalledTimes(notice ? 1 : 0);
+      expect(setCrossPageToast).toHaveBeenCalledTimes(notice ? 0 : 1);
+      if (notice) {
+        expect(addUserNeedsWazuhRoleToast).toHaveBeenCalledWith(
+          mockCoreStart,
+          'success',
+          'new-user'
+        );
+      }
+    }
+  );
 });
